@@ -38,6 +38,14 @@ export const DEFAULT_MODEL = {
   q10Enzyme: 1.65,
 };
 
+/** Smooth freezing rolloff for salted dough (~4% aqueous NaCl freezes near -3 °C). */
+function freezeFactor(tempC, floor) {
+  if (tempC >= -2) return 1;
+  if (tempC <= -4) return floor;
+  const t = (tempC + 2) / -2; // 0 at -2 °C, 1 at -4 °C
+  return 1 - t * (1 - floor);
+}
+
 /** Yeast activity, 1.0 at the reference temperature. */
 export function rateAt(tempC, m = DEFAULT_MODEL) {
   if (!Number.isFinite(tempC)) return 0;
@@ -49,7 +57,7 @@ export function rateAt(tempC, m = DEFAULT_MODEL) {
     r = atBreak * m.q10Cold ** ((tempC - m.coldBreakC) / 10);
   }
   if (tempC > m.optimumC) r *= Math.exp(-(((tempC - m.optimumC) / m.heatRolloff) ** 2));
-  if (tempC <= -1) r *= 0.02;
+  r *= freezeFactor(tempC, 0.02);
   return Math.max(0, r);
 }
 
@@ -57,8 +65,7 @@ export function rateAt(tempC, m = DEFAULT_MODEL) {
 export function maturationRateAt(tempC, m = DEFAULT_MODEL) {
   if (!Number.isFinite(tempC)) return 0;
   const r = m.q10Enzyme ** ((tempC - m.refTempC) / 10);
-  if (tempC <= -1) return r * 0.05;
-  return Math.max(0, r);
+  return Math.max(0, r * freezeFactor(tempC, 0.05));
 }
 
 /** Yeast work delivered by a list of {hours, tempC} stages. */
@@ -66,9 +73,16 @@ export function fermentUnits(stages, m = DEFAULT_MODEL) {
   return (stages || []).reduce((sum, s) => sum + (Number(s.hours) || 0) * rateAt(Number(s.tempC), m), 0);
 }
 
-/** Enzyme work delivered by the same stages. */
+/**
+ * Enzyme work delivered by the same stages.
+ * Stages may carry an optional `flourShare` (0..1) so partial preferments only
+ * charge maturation on the fraction of flour that is actually hydrated.
+ */
 export function maturationUnits(stages, m = DEFAULT_MODEL) {
-  return (stages || []).reduce((sum, s) => sum + (Number(s.hours) || 0) * maturationRateAt(Number(s.tempC), m), 0);
+  return (stages || []).reduce((sum, s) => {
+    const share = Number.isFinite(Number(s.flourShare)) ? Math.max(0, Math.min(1, Number(s.flourShare))) : 1;
+    return sum + (Number(s.hours) || 0) * maturationRateAt(Number(s.tempC), m) * share;
+  }, 0);
 }
 
 /** Per-stage contribution of both, plus running totals, for the phase table. */
@@ -77,8 +91,9 @@ export function stageBreakdown(stages, m = DEFAULT_MODEL) {
   let mature = 0;
   return (stages || []).map((s) => {
     const hours = Number(s.hours) || 0;
+    const share = Number.isFinite(Number(s.flourShare)) ? Math.max(0, Math.min(1, Number(s.flourShare))) : 1;
     const fu = hours * rateAt(Number(s.tempC), m);
-    const mu = hours * maturationRateAt(Number(s.tempC), m);
+    const mu = hours * maturationRateAt(Number(s.tempC), m) * share;
     ferment += fu;
     mature += mu;
     return { ...s, rate: rateAt(Number(s.tempC), m), matRate: maturationRateAt(Number(s.tempC), m), fu, mu, cumulative: ferment, cumulativeMu: mature };
@@ -152,12 +167,12 @@ export function frictionFrom({ weigh, prefermentTempC, flourTempC, waterTempC, m
   return measuredDoughC - withoutFriction;
 }
 
-/** How the finishing temperature reads against the target and the hard stop. */
+/** How the finishing temperature reads against the target ceiling and the hard stop. */
 export function doughTempVerdict(landsAtC, targetC, stopC) {
   if (!Number.isFinite(landsAtC)) return { key: 'unknown', tone: 'neutral', label: 'Not enough to say' };
   if (landsAtC >= stopC) return { key: 'over', tone: 'bad', label: 'Past the hard stop' };
   if (landsAtC > targetC + 1) return { key: 'warm', tone: 'warn', label: 'Warmer than the target' };
-  if (landsAtC < targetC - 4) return { key: 'cold', tone: 'warn', label: 'Colder than the target' };
+  if (landsAtC < targetC - 4) return { key: 'cold', tone: 'good', label: 'Cool finish (safe)' };
   return { key: 'on', tone: 'good', label: 'In the window' };
 }
 

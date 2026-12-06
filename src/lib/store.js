@@ -4,11 +4,11 @@
 // app touches storage directly, so swapping in a cloud backend later means
 // reimplementing `load` and `save`, not rewriting the views.
 
-import { DEFAULT_RECIPE } from '../model/dough.js?v=2313eb03';
-import { DEFAULT_SCHEDULE, orderStamps } from '../model/protocol.js?v=2313eb03';
-import { DEFAULT_MODEL } from '../model/ferment.js?v=2313eb03';
-import { starterRecipes, houseRecipe } from '../model/recipes.js?v=2313eb03';
-import { DEFAULT_EQUIPMENT } from '../model/equipment.js?v=2313eb03';
+import { DEFAULT_RECIPE } from '../model/dough.js?v=91b9b842';
+import { DEFAULT_SCHEDULE, orderStamps } from '../model/protocol.js?v=91b9b842';
+import { DEFAULT_MODEL } from '../model/ferment.js?v=91b9b842';
+import { starterRecipes, houseRecipe } from '../model/recipes.js?v=91b9b842';
+import { DEFAULT_EQUIPMENT } from '../model/equipment.js?v=91b9b842';
 
 const KEY = 'canotto-lab/v1';
 const LEGACY = { steps: 'canotto_master_steps', frozen: 'canotto_frozen_count', metrics: 'canotto_step_metrics' };
@@ -208,7 +208,8 @@ const PLAUSIBLE_SCHEDULE = {
   domeTempC: [120, 700],
   bigaRestHours: [0, 36],
   bigaColdHours: [0, 72],
-  coldProofHours: [0.5, 240],
+  bulkColdHours: [0, 240],
+  coldProofHours: [0, 240],
   temperHours: [0, 16],
   preheatMin: [5, 300],
   bakeSec: [10, 1200],
@@ -251,6 +252,16 @@ export function repairValues(holder) {
     ...repairInto(holder.schedule, PLAUSIBLE_SCHEDULE, DEFAULT_SCHEDULE),
     ...repairInto(holder.recipe, PLAUSIBLE_RECIPE, DEFAULT_RECIPE),
   ];
+  // Either half of the cold ferment may be zero, but not both together when
+  // coldProofHours was corrupted to 0 with no bulk ferment.
+  if (holder.schedule) {
+    const bulk = Number(holder.schedule.bulkColdHours) || 0;
+    const balled = Number(holder.schedule.coldProofHours) || 0;
+    if (bulk + balled < 0.5) {
+      fixed.push(`coldProofHours=${holder.schedule.coldProofHours}`);
+      holder.schedule.coldProofHours = DEFAULT_SCHEDULE.coldProofHours;
+    }
+  }
   return fixed;
 }
 
@@ -496,25 +507,44 @@ export function sanitiseDoneAt(raw) {
   return orderStamps(out);
 }
 
-export function loadRecipeInto(s, recipe) {
+/** True when the current session holds active bake progress that switching would erase. */
+export function hasActiveRun(s = load()) {
+  const cur = s?.current;
+  if (!cur) return false;
+  if ((cur.done || []).length > 0) return true;
+  if (Object.keys(cur.doneAt || {}).length > 0) return true;
+  if (Object.values(cur.actuals || {}).some((v) => v !== null && v !== undefined && v !== '')) return true;
+  if (Object.values(cur.scores || {}).some((v) => Number.isFinite(Number(v)) && Number(v) > 0)) return true;
+  if (String(cur.notes || '').trim().length > 0) return true;
+  if (photosForBake(s, cur.id).length > 0) return true;
+  return false;
+}
+
+export function loadRecipeInto(s, recipe, { resetRun = true } = {}) {
+  const switched = s.current.recipeId !== recipe.id;
   s.current.recipeId = recipe.id;
   s.current.title = recipe.name;
   s.current.recipe = JSON.parse(JSON.stringify(recipe.recipe));
   s.current.schedule = JSON.parse(JSON.stringify(recipe.schedule));
-  // The maturation slider belongs to the recipe, not to the session.
+  // Legacy slider field cleared on load.
   s.current.leadHours = recipe.plan?.totalHours ?? null;
-  s.current.done = [];
-  s.current.doneAt = {};
-  s.current.actuals = { ...EMPTY_ACTUALS };
-  s.current.scores = { ...EMPTY_SCORES };
-  s.current.notes = '';
+  if (resetRun) {
+    // Mint a new session id when switching away to another recipe so photos
+    // attached to the previous run cannot silently bleed onto the new one.
+    if (switched) s.current.id = newId();
+    s.current.done = [];
+    s.current.doneAt = {};
+    s.current.actuals = { ...EMPTY_ACTUALS };
+    s.current.scores = { ...EMPTY_SCORES };
+    s.current.notes = '';
+  }
   return s;
 }
 
-export function activateRecipe(id) {
+export function activateRecipe(id, { resetRun = true } = {}) {
   return update((s) => {
     const r = findRecipe(s, id);
-    if (r) loadRecipeInto(s, r);
+    if (r) loadRecipeInto(s, r, { resetRun });
   });
 }
 
@@ -600,11 +630,16 @@ export function saveCurrent() {
   return result;
 }
 
-/** Throw the draft away and go back to what is stored. */
+/**
+ * Throw the recipe draft away and go back to what is stored.
+ * Preserves any active Protocol run (checked steps, timestamps, measurements,
+ * scores, notes and photos) so discarding a recipe tweak mid-bake cannot wipe
+ * days of recorded progress.
+ */
 export function discardCurrent() {
   return update((s) => {
     const saved = s.recipes.find((r) => r.id === s.current.recipeId);
-    if (saved) loadRecipeInto(s, saved);
+    if (saved) loadRecipeInto(s, saved, { resetRun: false });
   });
 }
 

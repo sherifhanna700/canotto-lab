@@ -144,9 +144,8 @@
      * fails for the wrong reason.
      */
     await goTab('Recipe');
-    const openingRows = $$('#main .item-title').length;
     const opening = stored();
-    if (openingRows > 1 || (opening && opening.bakes.length)) {
+    if ((opening && opening.recipes.length > 1) || (opening && opening.bakes.length)) {
       return {
         passed: 0,
         failed: 1,
@@ -155,6 +154,33 @@
     }
     location.hash = '#recipe';
     await goTab('Recipe');
+
+    const confirmOpenDialog = async (match) => {
+      const dlg = document.querySelector('dialog.modal[open]');
+      if (!dlg) return false;
+      const btn = [...dlg.querySelectorAll('button')].find((b) => match.test(b.textContent));
+      if (btn) {
+        btn.click();
+        await settleTap();
+        await settle();
+        return true;
+      }
+      return false;
+    };
+    const openLibrary = async () => {
+      const btn = $$('#main button').find((b) => /Library \(/.test(b.textContent));
+      if (btn && btn.getAttribute('aria-expanded') !== 'true') {
+        btn.click();
+        await sleep();
+      }
+    };
+    const closeLibrary = async () => {
+      const btn = $$('#main button').find((b) => /Library \(/.test(b.textContent));
+      if (btn && btn.getAttribute('aria-expanded') === 'true') {
+        btn.click();
+        await sleep();
+      }
+    };
 
     const names = [];
     for (const name of tabNames()) {
@@ -168,9 +194,10 @@
       names.join(', '));
 
     await goTab('Recipe');
+    const recSel = $('#main select.recipe-select');
     check('J1.2 one recipe, the house protocol',
-      $$('#main .item-title').length === 1 && /house/i.test($$('#main .item-title')[0].textContent),
-      $$('#main .item-title').map((e) => e.textContent).join(', '));
+      !!recSel && recSel.options.length === 1 && /house/i.test(recSel.options[0].textContent),
+      recSel ? [...recSel.options].map((o) => o.textContent).join(', ') : 'no switcher');
 
     const fridge = labelled('Cold ferment temperature');
     const room = labelled('Room temperature');
@@ -227,16 +254,20 @@
     check('J3.3 derived summary catches up', statValue('Oven') === 'Gozney', `summary "${statValue('Oven')}"`);
 
     await goTab('Recipe');
-    const nameField = labelled('Recipe name')?.querySelector('input');
+    button('Rename')?.click();
+    await sleep();
+    const nameField = byKey('Recipe name');
     const r3b = await typeInto(nameField, 'Friday Dough');
     check('J3.2 name persists', byKey('Recipe name')?.value === 'Friday Dough', `"${r3b.typed}"`);
     check('J3.3 header follows the name', $('#brand-sub').textContent === 'Friday Dough', `"${$('#brand-sub').textContent}"`);
+    button('Done')?.click();
+    await sleep();
 
     /* -------------------------------- J4 -------------------------------- */
-    button('New recipe').click();
+    $$('#main .recipe-bar button').find((b) => b.textContent.replace(/^[a-z_]+/, '').trim() === 'New')?.click();
     await sleep(150);
     const steps = $$('#main h3').map((h) => h.textContent);
-    check('J4.1 five step form', steps.length >= 5, steps.join(' / '));
+    check('J4.1 three step form', steps.length >= 3, steps.join(' / '));
     const newName = labelled('Recipe name')?.querySelector('input');
     await typeInto(newName, 'Nuvola test');
     const flourSel = $$('#main select')[0];
@@ -245,9 +276,11 @@
     await sleep(120);
     check('J4.2 inputs take', byKey('Recipe name')?.value === 'Nuvola test', byKey('Recipe name')?.value);
     button('Create recipe').click();
-    await sleep(200);
-    const titles = $$('#main .item-title').map((e) => e.textContent);
-    check('J4.3 created and loaded', titles.includes('Nuvola test') && $$('#main .item.active .item-title')[0]?.textContent === 'Nuvola test', titles.join(', '));
+    await sleep(100);
+    await confirmOpenDialog(/Create & load/);
+    await sleep(150);
+    const activeOpt = $('#main select.recipe-select')?.selectedOptions?.[0]?.textContent || '';
+    check('J4.3 created and loaded', /Nuvola test/.test(activeOpt), activeOpt);
 
     await goTab('Protocol');
     const bigaStep = $('#main .step-body')?.textContent || '';
@@ -255,28 +288,59 @@
 
     /* -------------------------------- J5 -------------------------------- */
     await goTab('Recipe');
+    await openLibrary();
     const beforeCount = $$('#main .item').length;
     button('Duplicate').click();
     await sleep(200);
+    await openLibrary();
     check('J5.1 duplicate', $$('#main .item').length === beforeCount + 1, `${beforeCount} -> ${$$('#main .item').length}`);
     const houseRow = $$('#main .item').find((i) => /house/i.test(i.textContent));
-    check('J5.3 house offers Restore not Delete',
-      !!houseRow && /Restore/.test(houseRow.textContent) && !/Delete/.test(houseRow.textContent),
+    check('J5.3 house is protected (no Delete, no redundant Restore)',
+      !!houseRow && !/Delete/.test(houseRow.textContent) && !/Restore/.test(houseRow.textContent),
       houseRow ? [...houseRow.querySelectorAll('.item-actions button')].map((b) => b.textContent.replace(/^[a-z_]+/, '')).join(',') : 'no house row');
+    await closeLibrary();
+    button('Done')?.click();
+    await sleep();
 
     lines.push('     (J14 needs the shipped protocol loaded; run canottoQAHouse() on a fresh page)');
 
     /* -------------------------------- J6 -------------------------------- */
-    const recompute = () => button('Recompute');
-    recompute().click();
-    await sleep(200);
-    check('J6.1 disabled once applied', recompute().disabled === true);
+    // Auto-fit preview + Apply, plus live gauge updates while typing in a numeric field.
+    button('Auto-fit')?.click();
+    await sleep();
+    if (button('Apply changes')) {
+      button('Apply changes').click();
+      await sleep();
+    } else {
+      button('Hide auto-fit')?.click();
+      await sleep();
+    }
     const f = byKey('Cold ferment temperature');
-    await typeInto(f, String(Number(f.value) + 1));
-    check('J6.2 one degree enables it', recompute().disabled === false, `fridge now ${byKey('Cold ferment temperature')?.value}`);
-    recompute().click();
-    await sleep(200);
-    check('J6.3 recompute settles', recompute().disabled === true);
+    const matBeforeLive = $$('#main .gauge-card')[0]?.querySelector('.gauge-value')?.textContent || '';
+    f.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    f.focus();
+    f.value = '42';
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep();
+    const matDuringLive = $$('#main .gauge-card')[0]?.querySelector('.gauge-value')?.textContent || '';
+    check('J6.0 gauges update live while typing in a number field',
+      matDuringLive !== matBeforeLive && document.body.contains(f),
+      `${matBeforeLive} -> ${matDuringLive}`);
+    f.dispatchEvent(new Event('change', { bubbles: true }));
+    f.blur();
+    f.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+
+    button('Auto-fit')?.click();
+    await sleep();
+    check('J6.2 temperature change offers Auto-fit changes', !!button('Apply changes'), $$('#main .autofit-box tbody tr').length + ' rows');
+    button('Apply changes')?.click();
+    await sleep();
+    button('Auto-fit')?.click();
+    await sleep();
+    check('J6.3 auto-fit settles cleanly', !button('Apply changes') || button('Apply changes').disabled, $$('#main .autofit-box')[0]?.textContent.slice(0, 60));
+    button('Hide auto-fit')?.click();
+    await sleep();
 
     /* -------------------------------- J7 -------------------------------- */
     await goTab('Protocol');
@@ -382,7 +446,7 @@
     slider.value = String(Number(slider.value) + 4);
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     const held = slider.value;
-    const other = byKey('Recipe name');
+    const other = byKey('Salt');
     other.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     other.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     await settle();
@@ -395,6 +459,7 @@
     // Releasing commits and lets the screen catch up.
     slider.dispatchEvent(new Event('change', { bubbles: true }));
     window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    await settleTap();
     await sleep();
     check('J13.3 releasing commits the value',
       Number(stored().current.recipe.hydrationPct) === Number(held),
@@ -490,93 +555,99 @@
       await sleep();
       return true;
     };
-    /*
-     * Scope every reading to the Phases card. "Cold proof" also appears as a
-     * stat label on the Inputs card, and reading that one silently answers a
-     * different question.
-     */
-    const phases = () => cards().find((c) => /^Phases/.test(c.querySelector('h2, h3')?.textContent || ''));
-    const phaseStat = (name) => $$('.stat', phases())
-      .find((x) => x.querySelector('.stat-label')?.textContent === name);
-    /*
-     * The cold proof field carries its own verdict and target, because it is
-     * the one input with a right answer. Read it off the field, not off a
-     * stat card, so this checks what the field actually says.
-     */
-    const proofHint = () => labelled('Cold proof', false)?.querySelector('.hint')?.textContent.trim() || '';
-    const proofVerdict = () => proofHint().split('\u00b7')[0].trim();
-    const wants = () => (proofHint().split('\u00b7')[1] || '').replace(/wants/, '').trim();
-    const adviceNote = () => $$('#main .note')
-      .map((n) => n.textContent)
-      .find((t) => /wants|maturation units/.test(t)) || '';
+    const matGauge = () => $$('#main .gauge-card')[0];
+    const fermGauge = () => $$('#main .gauge-card')[1];
+    const matVerdict = () => matGauge()?.querySelector('.pill')?.textContent.trim() || '';
+    const fermVerdictText = () => fermGauge()?.querySelector('.pill')?.textContent.trim() || '';
+    const matSub = () => matGauge()?.querySelector('.gauge-sub')?.textContent.trim() || '';
 
     /*
      * Earlier journeys leave the recipe forked and the schedule deliberately
-     * mangled, so start from known ground using the app's own Restore.
-     */
-    /*
-     * J2 types into every number field it can find, and the fermentation
-     * constants on Setup are number fields, so the model itself needs putting
-     * back before any of the advice below means anything.
+     * mangled, so reset the model on Setup and switch back to the pristine
+     * house protocol via the recipe switcher.
      */
     await goTab('Setup');
     button('Reset to defaults')?.click();
     await sleep();
     await goTab('Recipe');
-    button('Restore')?.click();
+    const switcher = $('#main select.recipe-select');
+    const houseOpt = [...switcher.options].find((o) => /house/i.test(o.textContent));
+    switcher.value = houseOpt.value;
+    switcher.dispatchEvent(new Event('change', { bubbles: true }));
     await sleep();
-    $$('.modal-actions button').find((b) => b.textContent.trim() === 'Restore')?.click();
+    await confirmOpenDialog(/Switch recipe/);
     await sleep();
-    check('J16.0 the house protocol restores as shipped',
-      /W 310/.test(statValue('Strength') || '') && Number(labelled('Cold proof', false)?.querySelector('input').value) === 66,
-      `${statValue('Strength')}, ${labelled('Cold proof', false)?.querySelector('input').value} h`);
+    check('J16.0 the house protocol loads cleanly as shipped',
+      /W 310/.test($('.flour-meta')?.textContent || '') && Number(byKey('Cold proof')?.value) === 66,
+      `${$('.flour-meta')?.textContent}, ${byKey('Cold proof')?.value} h`);
     check('J16.0b the fermentation model is back to defaults',
       Math.abs(stored().settings.model.q10Enzyme - 1.65) < 0.001,
       `enzyme Q10 ${stored().settings.model.q10Enzyme}`);
-    const at37 = proofVerdict();
-    const window37 = wants();
-    check('J16.1 66 h at 37 F on Cuoco is about right', at37 === 'About right', `${window37} -> ${at37}`);
+    const at37 = matVerdict();
+    const window37 = matSub();
+    check('J16.1 66 h at 37 F on Cuoco is in range', at37 === 'In range', `${window37} -> ${at37}`);
 
     await setNum('Cold ferment temperature', 43);
-    const at43 = proofVerdict();
-    check('J16.2 the same 66 h at 43 F is called too long',
-      /long/i.test(at43 || ''), `${wants()} -> ${at43}`);
+    const at43 = matVerdict();
+    check('J16.2 the same 66 h at 43 F is called long',
+      /long|over/i.test(at43 || ''), `${matSub()} -> ${at43}`);
 
     await setNum('Cold ferment temperature', 34);
     const hoursIn = (t) => (t || '').match(/\d+/g)?.map(Number) || [];
-    const cold34 = hoursIn(wants());
+    const cold34 = hoursIn(matSub());
     await setNum('Cold ferment temperature', 37);
     const cold37 = hoursIn(window37);
     check('J16.3 a colder fridge widens the window',
-      cold34[cold34.length - 1] > cold37[cold37.length - 1],
+      cold34[1] > cold37[1],
       `34 F: ${cold34.join('-')} vs 37 F: ${cold37.join('-')}`);
 
-    await setFlour(/Polselli Super|Super/);
-    const strongWindow = hoursIn(wants());
-    await setFlour(/Nuvola/);
-    const weakWindow = hoursIn(wants());
-    check('J16.4 flour strength moves the window',
-      strongWindow[strongWindow.length - 1] > weakWindow[weakWindow.length - 1],
-      `strong ${strongWindow.join('-')} vs weak ${weakWindow.join('-')}`);
+    await setFlour(/Polselli Super/);
+    const strongWindow = hoursIn(matSub());
+    await setFlour(/Caputo Nuvola\b/);
+    const weakWindow = hoursIn(matSub());
+    check('J16.4 flour strength moves the window smoothly',
+      strongWindow[1] > weakWindow[1] && weakWindow[1] >= 30,
+      `strong ${strongWindow.slice(0, 2).join('-')} vs nuvola ${weakWindow.slice(0, 2).join('-')}`);
 
+    await setFlour(/Whole wheat/);
     check('J16.5 a flour too weak for the biga is told so in those terms',
-      /maturation units .* can take/.test(adviceNote()) && !/wants 0 to/.test(adviceNote()),
-      adviceNote().slice(0, 90));
+      /shorten biga|stronger flour/i.test(matSub()),
+      matSub().slice(0, 90));
 
     await setFlour(/Cuoco/);
     await setNum('Cold proof', 8);
-    check('J16.6 8 h is called short', /short/i.test(proofVerdict() || ''), `${wants()} -> ${proofVerdict()}`);
+    check('J16.6 8 h is called short', /short/i.test(matVerdict() || ''), `${matSub()} -> ${matVerdict()}`);
 
-    const fixBtn = button('Set it to');
+    const fixBtn = button('Fit cold time to');
     const asked = Number((fixBtn?.textContent.match(/\d+/) || [0])[0]);
     fixBtn?.click();
     await sleep();
-    const proofNow = Number(labelled('Cold proof', false)?.querySelector('input').value);
-    check('J16.7 taking the suggestion satisfies the app',
-      asked > 0 && proofNow === asked && proofVerdict() === 'About right',
-      `set ${asked} h, field reads ${proofNow}, verdict ${proofVerdict()}`);
+    const proofNow = Number(byKey('Cold proof')?.value);
+    check('J16.7 taking the maturation suggestion satisfies the app',
+      asked > 0 && proofNow === asked && matVerdict() === 'In range',
+      `set ${asked} h, field reads ${proofNow}, verdict ${matVerdict()}`);
 
-    const phaseFold = $$('#main details').find((d) => /Phase by phase/.test(d.textContent));
+    // Fermentation gauge: doubling yeast triggers Over-yeasted and Match yeast restores Balanced.
+    await setNum('Inoculation', 0.25);
+    check('J16.7b high yeast flags Fermentation gauge', /high|over/i.test(fermVerdictText()), fermVerdictText());
+    button('Match yeast to')?.click();
+    await sleep();
+    check('J16.7c Match yeast restores Balanced', fermVerdictText() === 'Balanced', fermVerdictText());
+
+    // Yeast type conversion must convert BOTH baseYeastPct and freezeBufferPct.
+    const yeastSel = byKey('Yeast');
+    const bufBefore = stored().current.recipe.freezeBufferPct;
+    yeastSel.value = 'fresh';
+    yeastSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep();
+    check('J16.7d switching yeast type converts freeze buffer too',
+      Math.abs(stored().current.recipe.freezeBufferPct - bufBefore * 3) < 0.002,
+      `${bufBefore} -> ${stored().current.recipe.freezeBufferPct}`);
+    byKey('Yeast').value = 'idy';
+    byKey('Yeast').dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep();
+
+    const phaseFold = $$('#main details').find((d) => d.dataset.foldout === 'phase-breakdown');
     if (phaseFold) phaseFold.open = true;
     await sleep();
     const proofRow = $$('#main tbody tr').find((r) => /Cold proof/.test(r.children[0]?.textContent));
@@ -584,10 +655,6 @@
     const rowMU = Number(proofRow?.children[5]?.textContent);
     check('J16.8 the cold proof matures far more than it ferments',
       rowMU > rowFU * 3, `${rowFU} FU against ${rowMU} MU`);
-
-    check('J16.9 inoculation is quoted before the freeze buffer',
-      /instant dry before any freeze buffer/.test($$('#main .note').map((n) => n.textContent).join(' ')),
-      '');
 
     await setNum('Cold proof', 66);
     await setNum('Cold ferment temperature', 37);
@@ -721,19 +788,20 @@
     };
 
     check('J20.1 a bulk cold ferment can be set', !!numIn('Bulk cold ferment'), 'the field is there');
-    const maturationBefore = statValue('Maturation');
+    const matGaugeVal = () => $$('#main .gauge-card')[0]?.querySelector('.gauge-value')?.textContent || '';
+    const maturationBefore = matGaugeVal();
 
     await setNumber('Bulk cold ferment', 48);
     await setNumber('Balled cold proof', 18);
 
     check('J20.2 the balled phase renames itself once the ferment is split',
-      !!labelled('Balled cold proof', false), 'reads "Balled cold proof"');
+      !!labelled('Balled cold proof', false) && byKey('Cold proof')?.value === '18', 'reads "Balled cold proof" with stable key');
     check('J20.3 the same total cold time gives the same maturation',
-      statValue('Maturation') === maturationBefore,
-      `${maturationBefore} -> ${statValue('Maturation')}`);
+      matGaugeVal() === maturationBefore,
+      `${maturationBefore} -> ${matGaugeVal()}`);
     check('J20.4 the target is judged on the two together',
-      /total/.test(numIn('Balled cold proof')?.closest('label')?.querySelector('.hint')?.textContent || ''),
-      numIn('Balled cold proof')?.closest('label')?.querySelector('.hint')?.textContent);
+      /total/.test($$('#main .gauge-card')[0]?.querySelector('.gauge-sub')?.textContent || ''),
+      $$('#main .gauge-card')[0]?.querySelector('.gauge-sub')?.textContent);
 
     await goTab('Protocol');
     const stepTitles = $$('#main .step .step-title').map((t) => t.textContent);
@@ -904,9 +972,11 @@
       landed ? `${landed.recipe.hydrationPct}% and a schedule` : 'not found');
 
     await goTab('Recipe');
+    await openLibrary();
     check('J25.4 and it is on the Recipes screen, ready to load',
       $$('#main .item-title').some((t) => /Friend 75%/.test(t.textContent)),
       $$('#main .item-title').map((t) => t.textContent.trim()).join(', ').slice(0, 70));
+    await closeLibrary();
 
     // Put the library back, so later journeys count what they expect.
     j25Store.deleteRecipe('r-from-a-friend');
@@ -1005,11 +1075,44 @@
     const resetBtn = $$('button', runEnd()).find((b) => /Start a new run/.test(b.textContent));
     resetBtn?.click();
     await sleep();
-    const dialog = document.querySelector('.modal-backdrop .modal');
+    const dialog = document.querySelector('dialog.modal[open]');
     check('J22.5 and starting over warns it will take the photographs with it',
       !!dialog && /1 photograph/.test(dialog.textContent),
       dialog ? dialog.textContent.slice(0, 80) : 'no dialog');
     [...(dialog?.querySelectorAll('button') || [])].find((b) => /Cancel/.test(b.textContent))?.click();
+    await settleTap();
+    await settle();
+
+    /* ------------------------------- J26 -------------------------------- */
+    // Discard in #save-bar preserves active Protocol run; cancelling a dirty switch reverts <select>.
+    await goTab('Recipe');
+    const doneBeforeDiscard = [...(stored().current.done || [])];
+    await typeInto(byKey('Salt'), '3.4');
+    const discardBtn = $$('#save-bar button').find((b) => /Discard/.test(b.textContent));
+    discardBtn?.click();
+    await settle();
+    check('J26.1 Discard in save-bar preserves active Protocol run',
+      JSON.stringify(stored().current.done || []) === JSON.stringify(doneBeforeDiscard) && doneBeforeDiscard.length > 0,
+      `done kept: ${doneBeforeDiscard.length} steps`);
+
+    await typeInto(byKey('Salt'), '3.3');
+    const sw26 = $('#main select.recipe-select');
+    const curId26 = sw26.value;
+    const altOpt = [...sw26.options].find((o) => o.value !== curId26);
+    if (altOpt) {
+      sw26.value = altOpt.value;
+      sw26.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep();
+      const cancelDlg = document.querySelector('dialog.modal[open]');
+      check('J26.2 switching recipes while dirty prompts confirmation', !!cancelDlg, cancelDlg ? 'dialog shown' : 'NO DIALOG');
+      [...(cancelDlg?.querySelectorAll('button') || [])].find((b) => /Cancel/.test(b.textContent))?.click();
+      await settleTap();
+      await settle();
+      check('J26.3 cancelling switch keeps switcher synced to active recipe',
+        $('#main select.recipe-select')?.value === curId26 && stored().current.recipeId === curId26,
+        `select=${$('#main select.recipe-select')?.value}, active=${stored().current.recipeId}`);
+    }
+    $$('#save-bar button').find((b) => /Discard/.test(b.textContent))?.click();
     await settle();
 
     /*

@@ -1,19 +1,19 @@
 // Setup: the things that describe your kitchen rather than a particular dough.
 // Equipment, the temperatures you actually have, units, saving and sync.
 
-import { h, card, selectField, textField, numberField, chip, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=2313eb03';
-import { editCurrent, update, exportJSON, exportStateJSON, importJSON, download, resetAll, load, applySync } from '../lib/store.js?v=2313eb03';
-import { OVENS, MIXERS, findOven, findMixer, ovenLabel, mixerLabel, DEFAULT_EQUIPMENT } from '../model/equipment.js?v=2313eb03';
-import { DEFAULT_MODEL, rateAt, maturationRateAt } from '../model/ferment.js?v=2313eb03';
-import { SOURCES, FLOURS } from '../model/flours.js?v=2313eb03';
-import { fmtTemp, fmtTempDelta, toDisplay, round } from '../model/units.js?v=2313eb03';
-import { canSaveToFile, saveToFile, openFromFile, currentFileName } from '../lib/share.js?v=2313eb03';
-import { pickFile, openSharedFile } from './open-ui.js?v=2313eb03';
-import { lineChart } from '../lib/charts.js?v=2313eb03';
-import * as drive from '../lib/drive.js?v=2313eb03';
-import * as photos from '../lib/photos.js?v=2313eb03';
-import { tempField, tempDeltaField } from './common.js?v=2313eb03';
-import { THEMES, readTheme, setTheme } from '../lib/theme.js?v=2313eb03';
+import { h, card, selectField, textField, numberField, chip, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=91b9b842';
+import { editCurrent, update, exportJSON, exportStateJSON, importJSON, download, resetAll, load, applySync } from '../lib/store.js?v=91b9b842';
+import { OVENS, MIXERS, findOven, findMixer, ovenLabel, mixerLabel, DEFAULT_EQUIPMENT } from '../model/equipment.js?v=91b9b842';
+import { DEFAULT_MODEL, rateAt, maturationRateAt } from '../model/ferment.js?v=91b9b842';
+import { SOURCES, FLOURS } from '../model/flours.js?v=91b9b842';
+import { fmtTemp, fmtTempDelta, toDisplay, round } from '../model/units.js?v=91b9b842';
+import { canSaveToFile, saveToFile, openFromFile, currentFileName } from '../lib/share.js?v=91b9b842';
+import { pickFile, openSharedFile } from './open-ui.js?v=91b9b842';
+import { lineChart } from '../lib/charts.js?v=91b9b842';
+import * as drive from '../lib/drive.js?v=91b9b842';
+import * as photos from '../lib/photos.js?v=91b9b842';
+import { tempField, tempDeltaField } from './common.js?v=91b9b842';
+import { THEMES, readTheme, setTheme } from '../lib/theme.js?v=91b9b842';
 
 let driveAccount = null;
 let syncing = false;
@@ -137,10 +137,15 @@ function kitchenCard(ctx) {
         h('span', { class: 'field-input' }, h('div', { class: 'chip-row' }, ...THEMES.map((t) => chip(t.label, readTheme() === t.id, () => { setTheme(t.id); update(() => {}); }))))
       ),
       tempField({ label: 'Cold ferment temperature', valueC: S.fridgeTempC, unit: u, step: 1, hint: 'Whatever your fridge actually holds', onChange: (v) => editCurrent((c) => { c.schedule.fridgeTempC = v; c.schedule.bigaFridgeTempC = v; }) }),
-      tempField({ label: 'Room temperature', valueC: S.roomTempC, unit: u, step: 1, onChange: (v) => editCurrent((c) => { c.schedule.roomTempC = v; c.schedule.bigaRoomTempC = v; }) }),
+      tempField({ label: 'Room temperature', valueC: S.roomTempC, unit: u, step: 1, onChange: (v) => editCurrent((c) => {
+        const wasSame = Math.abs((c.schedule.benchTempC ?? c.schedule.roomTempC) - c.schedule.roomTempC) < 0.05;
+        c.schedule.roomTempC = v;
+        c.schedule.bigaRoomTempC = v;
+        if (wasSame) c.schedule.benchTempC = v;
+      }) }),
       tempField({ label: 'Bench temperature', valueC: S.benchTempC, unit: u, step: 1, onChange: (v) => editCurrent((c) => { c.schedule.benchTempC = v; }) })
     ),
-    h('p', { class: 'note neutral' }, 'These belong to the recipe you have loaded, because they decide what its timings mean. Changing them while the shipped protocol is loaded copies it to a version of your own first.'),
+    h('p', { class: 'note neutral' }, 'These belong to the recipe you have loaded, because they decide what its timings mean. Edits stay in your working draft until you save (saving on the house protocol makes a copy of your own).'),
     h('p', { class: 'note neutral' }, `At ${fmtTemp(S.fridgeTempC, u)} your dough ferments at ${(rateAt(S.fridgeTempC, ctx.model) * 100).toFixed(0)}% of its room-temperature rate. Measure the fridge with a thermometer rather than trusting the dial; a few degrees changes the schedule by many hours.`)
   );
 }
@@ -443,7 +448,7 @@ function sourcesCard() {
       h('p', { style: { fontSize: '.83rem', margin: '0 0 8px' } }, 'A fermentation unit is one hour of yeast work at 20 °C, and a maturation unit is one hour of enzyme work at the same temperature. Both follow a Q10 law. The yeast curve steepens below 15 °C because a fridge slows dough more than a single coefficient predicts; the enzyme curve does not.'),
       h('p', { style: { fontSize: '.83rem', margin: '0 0 8px' } }, 'Duration comes from maturation. A flour\u2019s W value is a budget for how much enzyme work its gluten can absorb before it goes slack, so the stronger the flour the longer it will take a cold proof. That is what sets the suggested window, and what makes 66 hours right at one fridge temperature and too long at another.'),
       h('p', { style: { fontSize: '.83rem', margin: '0 0 8px' } }, 'Yeast comes from fermentation. Halve the yeast and you need about twice the fermentation units, so the app scales your inoculation from a bake that already worked rather than from a constant it invented.'),
-      h('p', { style: { fontSize: '.83rem', margin: 0 } }, 'The freeze buffer is left out of both readings. Extra yeast added to cover freeze mortality replaces cells that will die, it does not add fermentation.')
+      h('p', { style: { fontSize: '.83rem', margin: 0 } }, 'If part of a batch is frozen, any freeze buffer added to the shared biga also increases yeast activity in fresh balls from the same mix; the Recipe screen notes this whenever frozen balls are set.')
     ),
     h('p', { class: 'note neutral' }, 'W values vary by lot and mills revise their specs. Treat every figure as a starting point and let your own bake log overrule it.')
   );

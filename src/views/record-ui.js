@@ -11,10 +11,10 @@
 // when it changes, so the run passes the session and the log passes a filed
 // bake, and the rules travel with the control rather than the caller.
 
-import { h, numberField, pill, toast, fmtClock, fmtDay } from '../lib/ui.js?v=2313eb03';
-import { tempField } from './common.js?v=2313eb03';
-import { fmtTemp, toDisplay } from '../model/units.js?v=2313eb03';
-import { stampBounds, clampStamp } from '../model/protocol.js?v=2313eb03';
+import { h, numberField, pill, toast, fmtClock, fmtDay } from '../lib/ui.js?v=91b9b842';
+import { tempField } from './common.js?v=91b9b842';
+import { fmtTemp, toDisplay } from '../model/units.js?v=91b9b842';
+import { stampBounds, clampStamp } from '../model/protocol.js?v=91b9b842';
 
 export const METRIC_DEFS = {
   ambientTempC: { label: 'Ambient temperature', kind: 'temp', hint: 'Air where you are cooking' },

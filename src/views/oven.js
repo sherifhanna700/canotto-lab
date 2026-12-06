@@ -6,10 +6,10 @@
 // walkthrough now sits on the step it describes and the fault library sits
 // with the diagnosis at the end. Neither records anything.
 
-import { h, card, stat, pill, icon, sliderField } from '../lib/ui.js?v=2313eb03';
-import { update } from '../lib/store.js?v=2313eb03';
-import { bakeStages, ovenLabel } from '../model/equipment.js?v=2313eb03';
-import { DIAGNOSTICS, CATEGORIES, byCategory } from '../model/diagnostics.js?v=2313eb03';
+import { h, card, stat, pill, icon, sliderField } from '../lib/ui.js?v=91b9b842';
+import { update } from '../lib/store.js?v=91b9b842';
+import { bakeStages, ovenLabel } from '../model/equipment.js?v=91b9b842';
+import { DIAGNOSTICS, CATEGORIES, byCategory } from '../model/diagnostics.js?v=91b9b842';
 
 let simIndex = 0;
 let timerId = null;

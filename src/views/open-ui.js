@@ -7,8 +7,8 @@
 // One implementation, used from both. The rule it enforces is that opening
 // adds; only a full backup replaces anything, and that asks first.
 
-import { h, icon, toast, confirmDialog } from '../lib/ui.js?v=2313eb03';
-import { openShared, importJSON, load } from '../lib/store.js?v=2313eb03';
+import { h, icon, toast, confirmDialog } from '../lib/ui.js?v=91b9b842';
+import { openShared, importJSON, load, update } from '../lib/store.js?v=91b9b842';
 
 /**
  * Ask for a file without a dialog of our own.
@@ -42,8 +42,9 @@ export async function openSharedFile(text) {
     return res;
   }
   if (res.kind === 'recipe' || res.kind === 'recipes') {
+    update((st) => { st.ui = { ...(st.ui || {}), libraryOpen: true }; });
     toast(res.added === 1
-      ? `Added ${res.names[0]}. It is on the Recipes screen, ready to load.`
+      ? `Added ${res.names[0]} to Manage recipes.`
       : `Added ${res.added} recipes to your library.`);
     return res;
   }

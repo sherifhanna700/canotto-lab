@@ -7,9 +7,9 @@
 //      moment you want the first pizza to hit the deck, which is what makes
 //      "same recipe, different timing" an experiment you can actually run.
 
-import { fmtGrams, fmtTemp, fmtDuration } from './units.js?v=2313eb03';
-import { stageFlourLabel } from './dough.js?v=2313eb03';
-import { mixerPhrasing, mixerLabel } from './equipment.js?v=2313eb03';
+import { fmtGrams, fmtTemp, fmtDuration } from './units.js?v=91b9b842';
+import { stageFlourLabel } from './dough.js?v=91b9b842';
+import { mixerPhrasing, mixerLabel } from './equipment.js?v=91b9b842';
 
 /**
  * Room temperature defaults to 21.1 °C, which is exactly 70 °F.
@@ -135,12 +135,15 @@ export function solveSchedule(s = DEFAULT_SCHEDULE) {
  * balling out of the bench changes no total, since it was already counted at
  * the same bench temperature.
  */
-export function scheduleStages(s = DEFAULT_SCHEDULE) {
+export function scheduleStages(s = DEFAULT_SCHEDULE, recipe = null) {
   const S = { ...DEFAULT_SCHEDULE, ...s };
   const benchHours = (S.finalMixMin + S.benchRest1Min + S.benchRest2Min + 5 + S.oilRestMin) / 60;
+  const bigaShare = recipe && Number.isFinite(Number(recipe.prefermentFlourPct))
+    ? Math.max(0, Math.min(1, Number(recipe.prefermentFlourPct) / 100))
+    : 1;
   return [
-    { name: 'Biga ambient rest', hours: S.bigaRestHours, tempC: S.bigaRoomTempC },
-    { name: 'Biga cold hold', hours: S.bigaColdHours, tempC: S.bigaFridgeTempC },
+    { name: 'Biga ambient rest', hours: S.bigaRestHours, tempC: S.bigaRoomTempC, flourShare: bigaShare },
+    { name: 'Biga cold hold', hours: S.bigaColdHours, tempC: S.bigaFridgeTempC, flourShare: bigaShare },
     { name: 'Mix & bench', hours: benchHours, tempC: S.benchTempC },
     { name: 'Bulk cold ferment', hours: S.bulkColdHours, tempC: S.fridgeTempC },
     { name: 'Balling', hours: S.ballingMin / 60, tempC: S.benchTempC },
@@ -232,7 +235,7 @@ export const STEPS = [
     title: () => 'Windowpane and the temperature hard stop',
     badge: ({ S, u }) => `STOP: ${fmtTemp(S.ddtC + 1.7, u)}`,
     body: ({ S, u, E }) =>
-      `Mix ${mixerPhrasing(E).highSpeed} for 3 to 5 minutes until the dough is smooth and windowpanes. Target final dough temperature ${b(fmtTemp(S.ddtC, u))}. If it reaches ${b(fmtTemp(S.ddtC + 1.7, u))}, stop mixing immediately to protect the enzymes.`,
+      `Mix ${mixerPhrasing(E).highSpeed} for 3 to 5 minutes until the dough is smooth and windowpanes. Target final dough temperature ${b(fmtTemp(S.ddtC, u))}. If it reaches ${b(fmtTemp(S.ddtC + 1.7, u))}, stop mixing immediately to protect the gluten matrix and prevent runaway fermentation.`,
     metrics: ['fdtC'],
   },
 
@@ -286,12 +289,17 @@ export const STEPS = [
 
   {
     id: 'p4-1', phase: 4, n: 1,
-    title: ({ c, S, u }) => (S.bulkColdHours > 0
-      ? `Balled cold proof: ${c.freshBalls} balls back into the ${fmtTemp(S.fridgeTempC, u)} fridge`
-      : `Fresh batch: ${c.freshBalls} balls into the ${fmtTemp(S.fridgeTempC, u)} fridge`),
-    badge: ({ S }) => fmtDuration(S.coldProofHours),
+    title: ({ c, S, u }) => (c.freshBalls === 0
+      ? 'Fresh batch cold proof (not in use)'
+      : S.bulkColdHours > 0
+        ? `Balled cold proof: ${c.freshBalls} balls back into the ${fmtTemp(S.fridgeTempC, u)} fridge`
+        : `Fresh batch: ${c.freshBalls} balls into the ${fmtTemp(S.fridgeTempC, u)} fridge`),
+    badge: ({ c, S }) => (c.freshBalls === 0 ? 'SKIPPED' : fmtDuration(S.coldProofHours)),
+    skipWhen: ({ c }) => c?.freshBalls === 0,
     body: ({ c, S, u }) =>
-      `Place the ${b(`${c.freshBalls} fresh balls`)} in airtight proofing boxes, spaced about 3 inches apart. The oil veil holds moisture without crusting. Hold undisturbed at ${b(fmtTemp(S.fridgeTempC, u))} for ${b(fmtDuration(S.coldProofHours))}.`,
+      c.freshBalls === 0
+        ? 'Not applicable. Every ball in this batch is headed for the freezer.'
+        : `Place the ${b(`${c.freshBalls} fresh balls`)} in airtight proofing boxes, spaced about 3 inches apart. The oil veil holds moisture without crusting. Hold undisturbed at ${b(fmtTemp(S.fridgeTempC, u))} for ${b(fmtDuration(S.coldProofHours))}.`,
     metrics: ['fridgeTempC', 'coldHoldHours'],
   },
   {

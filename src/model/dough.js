@@ -2,8 +2,8 @@
 // bake log snapshots) reads the object this returns, so the numbers in the
 // checklist and the numbers in the calculator can never drift apart.
 
-import { blendStats, blendLabel, flourName, maturationCeilingForW, hydrationRangeForW } from './flours.js?v=2313eb03';
-import { reconcile, splitDoses } from './units.js?v=2313eb03';
+import { blendStats, blendLabel, flourName, maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=91b9b842';
+import { reconcile, splitDoses } from './units.js?v=91b9b842';
 
 /** Relative potency, referenced to instant dry yeast. */
 export const YEAST_FACTOR = { idy: 1, ady: 1.25, fresh: 3 };
@@ -18,7 +18,7 @@ export const METHODS = {
 export const DEFAULT_RECIPE = {
   method: 'biga',
   balls: 8,
-  frozenBalls: 4,
+  frozenBalls: 0,
   ballWeight: 275,
   wastePct: 0,
   hydrationPct: 70,
@@ -151,7 +151,7 @@ export function computeRecipe(input) {
   if (r.hydrationPct > 85) warnings.push('Above 85% hydration this dough is very hard to ball by hand.');
   if (r.frozenBalls > r.balls) warnings.push('More frozen balls than total balls.');
   if (!blend.valid) warnings.push(`Flour blend adds up to ${blend.total}%, not 100%.`);
-  const hydRange = hydrationRangeForW(blend.w);
+  const hydRange = hydrationRangeForBlend(blend, flours, 2);
   if (hydRange && r.hydrationPct > hydRange.high + 4) {
     warnings.push(`At W ${blend.w} this blend is being pushed past its usual ceiling of about ${hydRange.high}% hydration.`);
   }

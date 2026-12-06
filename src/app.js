@@ -1,16 +1,16 @@
 // App shell: tab routing, the shared render context, and the unit toggle.
 
-import { load, subscribe, update, addRecipe, isDirty, saveCurrent, discardCurrent } from './lib/store.js?v=2313eb03';
-import { readRecipeLink } from './lib/share.js?v=2313eb03';
-import { THEMES, readTheme, setTheme, nextTheme, applyTheme, watchSystem, resolved } from './lib/theme.js?v=2313eb03';
-import { h, $, icon, clear, toast } from './lib/ui.js?v=2313eb03';
-import { computeRecipe } from './model/dough.js?v=2313eb03';
-import { solveSchedule, activeSteps } from './model/protocol.js?v=2313eb03';
+import { load, subscribe, update, addRecipe, activateRecipe, hasActiveRun, isDirty, saveCurrent, discardCurrent } from './lib/store.js?v=91b9b842';
+import { readRecipeLink } from './lib/share.js?v=91b9b842';
+import { THEMES, readTheme, setTheme, nextTheme, applyTheme, watchSystem, resolved } from './lib/theme.js?v=91b9b842';
+import { h, $, icon, clear, toast } from './lib/ui.js?v=91b9b842';
+import { computeRecipe } from './model/dough.js?v=91b9b842';
+import { solveSchedule, activeSteps } from './model/protocol.js?v=91b9b842';
 
-import renderRecipe from './views/recipe.js?v=2313eb03';
-import renderProtocol from './views/protocol.js?v=2313eb03';
-import renderLog from './views/log.js?v=2313eb03';
-import renderSetup from './views/setup.js?v=2313eb03';
+import renderRecipe from './views/recipe.js?v=91b9b842';
+import renderProtocol from './views/protocol.js?v=91b9b842';
+import renderLog from './views/log.js?v=91b9b842';
+import renderSetup from './views/setup.js?v=91b9b842';
 
 const TABS = [
   { id: 'recipe', label: 'Recipe', icon: 'menu_book', render: renderRecipe },
@@ -116,19 +116,21 @@ function captureFocus() {
 /*
  * Foldouts stay open across a redraw.
  *
- * The screen is rebuilt from scratch each time, so a details element opened by
- * the baker came back closed on the next keystroke, taking whatever they were
- * reading with it. Remembered by summary text, which is stable and unique
- * within a screen.
+ * Keyed by explicit `data-foldout` id when present so dynamic summaries never
+ * snap a foldout shut, falling back to summary text for simpler foldouts.
  */
+function foldoutKey(d) {
+  return d.dataset?.foldout || d.querySelector('summary')?.textContent || '';
+}
+
 function captureFoldouts(root) {
-  return new Set([...root.querySelectorAll('details[open]')].map((d) => d.querySelector('summary')?.textContent));
+  return new Set([...root.querySelectorAll('details[open]')].map(foldoutKey).filter(Boolean));
 }
 
 function restoreFoldouts(root, open) {
   if (!open.size) return;
   for (const d of root.querySelectorAll('details')) {
-    if (open.has(d.querySelector('summary')?.textContent)) d.open = true;
+    if (open.has(foldoutKey(d))) d.open = true;
   }
 }
 
@@ -298,31 +300,44 @@ function deferRenderUntilPointerUp() {
   }, 500);
 }
 
+/** Optional in-place patcher registered by the active view for live numeric/slider edits. */
+let activeLivePatch = null;
+
+export function registerLivePatch(fn) {
+  activeLivePatch = typeof fn === 'function' ? fn : null;
+}
+
+function patchLiveOutputs() {
+  const ctx = context();
+  $('#brand-sub').textContent = ctx.s.current.title || 'Contemporary Canotto';
+  renderProgress(ctx);
+  try {
+    activeLivePatch?.(ctx);
+  } catch (err) {
+    console.error('Canotto Lab live patch:', err);
+  }
+  renderSaveBar();
+}
+
 export function render() {
   const main = $('#main');
 
   /*
-   * Never rebuild the screen underneath someone typing prose.
+   * Never rebuild the screen underneath someone typing or dragging a slider.
    *
-   * The model has already been updated, so nothing is lost; only the redraw
-   * waits until they leave the field. Number fields still redraw live, because
-   * watching the gram table follow a hydration change is worth having and a
-   * numeric keypad has no state to lose.
-   */
-  /*
-   * Both suspensions are self-healing.
-   *
-   * They are lifted by focusout and pointerup, and if either never arrives,
-   * because the element was removed or the window lost focus, the app would
-   * stop redrawing altogether and look dead. So the guard also checks that the
-   * thing it is protecting is still there and still being interacted with.
+   * The model has already been updated, so patch derived outputs ([data-live]
+   * gauges, weigh table, warnings and the save bar) in place without touching
+   * any focused input or active slider node.
    */
   if (typingIn && (!main.contains(typingIn) || document.activeElement !== typingIn)) typingIn = null;
   if (draggingSlider && !main.contains(draggingSlider)) draggingSlider = null;
 
-  if (typingIn) return;
-  if (draggingSlider) return;
+  if (typingIn || draggingSlider) {
+    patchLiveOutputs();
+    return;
+  }
   if (pointerIsDown) {
+    patchLiveOutputs();
     deferRenderUntilPointerUp();
     return;
   }
@@ -341,6 +356,7 @@ export function render() {
   // raster tiles for content that is on its way out.
   const next = document.createDocumentFragment();
   const tab = TABS.find((t) => t.id === activeTab);
+  activeLivePatch = null;
   try {
     for (const node of [tab.render(ctx)].flat()) if (node) next.appendChild(node);
   } catch (err) {
@@ -401,11 +417,13 @@ window.addEventListener('hashchange', () => {
 });
 
 /** A shared recipe link drops straight into the library on first load. */
+let pendingSharedToast = '';
 (function importSharedRecipe() {
   const incoming = readRecipeLink();
   if (!incoming) return;
   const s = load();
-  addRecipe({
+  const busy = isDirty(s) || hasActiveRun(s);
+  const added = addRecipe({
     id: `r${Date.now().toString(36)}`,
     name: incoming.name || 'Shared recipe',
     origin: 'user',
@@ -416,6 +434,13 @@ window.addEventListener('hashchange', () => {
     schedule: incoming.schedule,
     plan: null,
   });
+  if (!busy) {
+    activateRecipe(added.id);
+    pendingSharedToast = `Loaded shared recipe "${added.name}"`;
+  } else {
+    update((st) => { st.ui = { ...(st.ui || {}), libraryOpen: true }; });
+    pendingSharedToast = `Added "${added.name}" to your recipes. Load it when ready.`;
+  }
   history.replaceState(null, '', location.pathname);
   activeTab = 'recipe';
 })();
@@ -451,10 +476,12 @@ function renderSaveBar() {
       h(
         'div',
         { class: 'save-bar-actions' },
-        h('button', { class: 'btn ghost small', onClick: () => { discardCurrent(); toast('Changes discarded'); } }, 'Discard'),
+        h('button', { class: 'btn ghost small', onClick: () => { typingIn = null; draggingSlider = null; discardCurrent(); toast('Changes discarded'); } }, 'Discard'),
         h('button', {
           class: 'btn small',
           onClick: () => {
+            typingIn = null;
+            draggingSlider = null;
             const r = saveCurrent();
             toast(r.forked ? `Saved as ${r.name}. The house protocol is untouched.` : `Saved ${r.name}`);
           },
@@ -491,6 +518,7 @@ $('#main').addEventListener('keydown', (e) => {
 });
 
 $('#main').addEventListener('focusin', (e) => {
+  if (restoringFocus) return;
   if (isTextEntry(e.target)) typingIn = e.target;
 });
 
@@ -501,11 +529,13 @@ $('#main').addEventListener('pointerdown', (e) => {
 });
 
 // On the window, because a drag routinely ends with the pointer somewhere else.
+// Defer across a task boundary so any `change` event fired right after
+// `pointerup` commits before the DOM is replaced.
 for (const end of ['pointerup', 'pointercancel']) {
   window.addEventListener(end, () => {
     if (!draggingSlider) return;
     draggingSlider = null;
-    render();
+    setTimeout(render, 0);
   });
 }
 
@@ -550,3 +580,7 @@ $('#main').addEventListener('focusout', (e) => {
 
 subscribe(() => render());
 render();
+if (pendingSharedToast) {
+  toast(pendingSharedToast);
+  pendingSharedToast = '';
+}

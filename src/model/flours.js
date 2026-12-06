@@ -98,13 +98,51 @@ export function floursByCountry() {
 }
 
 /**
- * Estimate W from protein, for flours whose mills publish no alveograph value.
- * Fitted to the flours in this library that publish both: 12.5% sits near
- * W 265, 13% near W 300, 14% near W 400.
+ * Estimate W from protein, for white bread/pizza flours whose mills publish no
+ * alveograph value. Fitted to the flours in this library that publish both:
+ * 12.5% sits near W 270, 13% near W 300, 14% near W 360.
  */
 export function estimateW(protein) {
   if (!Number.isFinite(protein)) return null;
   return Math.round(Math.max(90, 180 + (protein - 11) * 60));
+}
+
+/**
+ * Effective alveograph strength for a single flour entry.
+ *
+ * Whole-grain and durum semola flours carry high total protein from bran, germ,
+ * or non-extensible durum gluten that does NOT translate to long bread-wheat
+ * cold-maturation capacity. Running `estimateW(protein)` on 13.5% whole wheat
+ * falsely classified it as extra-strong W 330 Manitoba.
+ */
+function effectiveStrength(entry, src) {
+  const explicit = entry.w ?? src?.w;
+  if (Number.isFinite(explicit) && explicit !== null) return { w: explicit, estimated: false };
+  const grade = entry.grade || src?.grade;
+  const p = Number(entry.protein ?? src?.protein);
+  if (grade === 'Whole' || grade === 'Integrale') {
+    const base = estimateW(p);
+    return { w: Number.isFinite(base) ? Math.max(180, Math.min(230, base - 95)) : 220, estimated: true };
+  }
+  if (grade === 'Semola') {
+    return { w: 225, estimated: true };
+  }
+  return { w: estimateW(p), estimated: true };
+}
+
+/** Grades that shift how much water a blend absorbs, in hydration points. */
+export const GRADE_ABSORPTION = { Integrale: 4, Whole: 4, Semola: -1.5 };
+
+export function absorptionShift(flours) {
+  const list = (flours || []).filter((e) => Number(e.pct) > 0);
+  const total = list.reduce((s, e) => s + Number(e.pct), 0) || 1;
+  let shift = 0;
+  for (const e of list) {
+    const src = e.id ? findFlour(e.id) : null;
+    const grade = e.grade || src?.grade;
+    shift += (GRADE_ABSORPTION[grade] ?? 0) * (Number(e.pct) / total);
+  }
+  return shift;
 }
 
 /** Weighted stats for a blend of {id|name, pct} entries. */
@@ -124,15 +162,12 @@ export function blendStats(entries) {
   for (const e of list) {
     const src = e.id ? findFlour(e.id) : null;
     const p = Number(e.protein ?? src?.protein);
-    let ww = e.w ?? src?.w;
-    if (!Number.isFinite(ww) || ww === null) {
-      ww = estimateW(p);
-      estimated = true;
-    }
+    const str = effectiveStrength(e, src);
+    if (str.estimated) estimated = true;
     if (!src?.sourced) allSourced = false;
     const share = Number(e.pct) / total;
     protein += (Number.isFinite(p) ? p : 0) * share;
-    w += (Number.isFinite(ww) ? ww : 0) * share;
+    w += (Number.isFinite(str.w) ? str.w : 0) * share;
     const fer = src?.ferment;
     if (fer) {
       fLow += fer[0] * share;
@@ -165,19 +200,16 @@ export function blendStats(entries) {
  * This is a limit on enzyme work, not on yeast work. Gluten slackens because
  * protease has been shortening it, which is an enzymatic process and carries
  * on at fridge temperature, so a long cold proof can ruin a dough that never
- * over-proofed. Attaching the limit to fermentation, as this once did, missed
- * that entirely.
+ * over-proofed.
  *
- * One unit is an hour at 20 °C, so the published maturation window in hours is
- * already the ceiling: a flour rated for 48 hours can take 48 units, however
- * they are accumulated. A 72 hour cold proof and a 36 hour warm one land in
- * much the same place, which is what bakers have always said.
+ * Mapped continuously from alveograph W rather than through step-function
+ * bands so two flours 10 W apart (e.g. Nuvola W 270 vs W 280) do not jump
+ * by a factor of two. Anchored to contemporary biga canotto practice:
+ * W 200 -> 12 MU, W 270 -> 35 MU, W 310 -> 48 MU, W 320 -> 52 MU, W 390 -> 75 MU.
  */
 export function maturationCeilingForW(w) {
   if (!Number.isFinite(w)) return null;
-  const band = bandForW(w);
-  if (!band) return null;
-  return band.ferment[1];
+  return Math.round(Math.min(76, Math.max(12, 12 + (w - 200) * 0.33)));
 }
 
 /** Kept under the old name so nothing silently reads the wrong ceiling. */
@@ -186,21 +218,35 @@ export function fuCeilingForW() {
 }
 
 /**
- * Hydration window. Base figures are the published W band; `styleShift` moves
- * the whole window, because a canotto rim wants more water than a New York
- * slice from the same flour.
+ * Hydration window. Continuous across W so there is no artificial jump across
+ * band edges; `styleShift` moves the window for canotto (+2) vs classic styles.
  */
 export function hydrationRangeForW(w, styleShift = 0) {
   if (!Number.isFinite(w)) return null;
   const band = bandForW(w);
-  if (!band) return null;
-  // Interpolate inside the band so a W 315 flour is not treated as a W 280 one.
-  const lo = Math.max(band.min, 180);
-  const hi = Number.isFinite(band.max) ? band.max : 420;
-  const t = Math.min(1, Math.max(0, (w - lo) / (hi - lo || 1)));
-  const low = band.hydration[0] + t * 2;
-  const high = band.hydration[1] + t * 2;
-  return { low: Math.round(low + styleShift), high: Math.round(high + styleShift), band: band.label };
+  const t = Math.min(1, Math.max(0, (w - 200) / 200));
+  const low = 55.5 + t * 18;
+  const high = 60.5 + t * 19;
+  return {
+    low: Math.round(low + styleShift),
+    high: Math.round(high + styleShift),
+    band: band ? band.label : '',
+  };
+}
+
+/** Hydration window adjusted for both flour W and whole-grain / semola share. */
+export function hydrationRangeForBlend(blend, flours, styleShift = 0) {
+  const base = hydrationRangeForW(blend?.w, styleShift);
+  if (!base) return null;
+  const shift = absorptionShift(flours);
+  const low = Math.round(base.low + shift);
+  const high = Math.round(base.high + shift);
+  return {
+    low,
+    recommended: Math.round((low + high) / 2),
+    high,
+    band: base.band,
+  };
 }
 
 export function blendLabel(entries) {

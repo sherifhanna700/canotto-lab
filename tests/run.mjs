@@ -22,13 +22,13 @@ import { blendStats, hydrationRangeForW, estimateW, maturationCeilingForW, bandF
 import { rateAt, maturationRateAt, fermentUnits, maturationUnits, yeastForFU, waterTempFor, DEFAULT_MODEL } from '../src/model/ferment.js';
 import { solveSchedule, scheduleStages, STEPS, activeSteps, DEFAULT_SCHEDULE, totalColdHours } from '../src/model/protocol.js';
 import { actualStages, projectedStages, drifts, projectedLaunch, sayDrift, hasTimings, PHASE_BOUNDS, TIMED_STEPS, trimmablePhases, trimStage, trimForMaturation } from '../src/model/timeline.js';
-import { suggestPlan, reviewPlan, defaultLeadHours, strengthBand, coldProofWindow, coldProofVerdict, hoursForMaturation, HOUSE_REFERENCE, MATURATION_TARGET } from '../src/model/advisor.js';
+import { suggestPlan, reviewPlan, defaultLeadHours, strengthBand, coldProofWindow, coldProofVerdict, hoursForMaturation, HOUSE_REFERENCE, MATURATION_TARGET, maturationVerdict, fermentVerdict, referenceFor } from '../src/model/advisor.js';
 import { recipeFromBlend, overallScore, recipeRating, starterRecipes, houseRecipe } from '../src/model/recipes.js';
 import { bakeStages, ovenLabel, mixerLabel, mixerPhrasing, findMixer, OVENS, MIXERS } from '../src/model/equipment.js';
 import { diagnose } from '../src/model/diagnostics.js';
 import { laterSession } from '../src/lib/drive.js';
 import { openShared, kindOf, exportRecipeJSON,
-  deleteBake, deleteRecipe, addBake, addRecipe,
+  deleteBake, deleteRecipe, addBake, addRecipe, editCurrent, discardCurrent, activateRecipe, hasActiveRun, repairValues,
   update as storeUpdate, load as storeLoad, resetAll, applySync, addPhotoRecord, removePhotoRecord, removePhotoRecordsFor, snapshotBake, startNewSession, photosForBake } from '../src/lib/store.js';
 import { derive, findFactor } from '../src/model/metrics.js';
 import { mergeCollections, unknownFields } from '../src/lib/drive.js';
@@ -2080,6 +2080,133 @@ test('the app asks Google for the hidden folder and nothing wider', () => {
   assert.ok(!/auth\/drive\.file/.test(drive), 'not even the create-your-own-files scope');
   const page = readFileSync(new URL('../privacy.html', import.meta.url), 'utf8');
   assert.ok(page.includes('drive.appdata'), 'and the privacy page names the same scope');
+});
+
+/* ---------------- redesign soundness & regression guards ---------------- */
+
+test('maturation ceiling is smooth across W with no 2x band cliffs', () => {
+  assert.ok(maturationCeilingForW(280) - maturationCeilingForW(270) <= 5, 'W 270 to 280 should rise smoothly');
+  assert.ok(maturationCeilingForW(320) - maturationCeilingForW(310) <= 5, 'W 310 to 320 should rise smoothly');
+  assert.ok(maturationCeilingForW(330) > maturationCeilingForW(310), 'stronger still buys headroom');
+});
+
+test('whole wheat and semola are never inflated to Manitoba strength by protein alone', () => {
+  const ww = blendStats([{ id: 'us-whole-wheat', pct: 100 }]);
+  assert.ok(ww.w <= 240, `whole wheat W should stay conservative, got ${ww.w}`);
+  const plan = suggestPlan(ww, { flours: [{ id: 'us-whole-wheat', pct: 100 }] });
+  assert.ok(plan.schedule.coldProofHours < 40, `whole wheat should not suggest a multi-day cold proof, got ${plan.schedule.coldProofHours} h`);
+
+  const sem = blendStats([{ id: 'caputo-semola', pct: 100 }]);
+  assert.ok(sem.w <= 240, `semola W should stay conservative, got ${sem.w}`);
+});
+
+test('suggestPlan includes balling, keeps temper thermally grounded, zeros bulkColdHours and converts yeastType', () => {
+  const cuocoFlours = [{ id: 'caputo-cuoco', pct: 100 }];
+  const nuvolaFlours = [{ id: 'caputo-nuvola', pct: 100 }];
+  const superFlours = [{ id: 'caputo-nuvola-super', pct: 100 }];
+
+  const pNuvola = suggestPlan(blendStats(nuvolaFlours), { flours: nuvolaFlours });
+  const pSuper = suggestPlan(blendStats(superFlours), { flours: superFlours });
+  near(pNuvola.schedule.temperHours, pSuper.schedule.temperHours, 0.5, 'counter temper is thermal, not scaled by flour W');
+  assert.equal(pNuvola.schedule.bulkColdHours, 0, 'schedule clears bulkColdHours rather than double-counting');
+
+  const pFresh = suggestPlan(blendStats(cuocoFlours), { flours: cuocoFlours, yeastType: 'fresh' });
+  near(pFresh.baseYeastPct, convertYeast(pFresh.idyPct, 'idy', 'fresh'), 0.002, 'fresh yeast conversion');
+
+  // Planned FU matches scheduleStages(plan.schedule) closely (balling is included in both).
+  const pCuoco = suggestPlan(blendStats(cuocoFlours), { flours: cuocoFlours });
+  const recomputedFU = fermentUnits(scheduleStages(pCuoco.schedule));
+  near(pCuoco.fu, recomputedFU, 0.15, 'suggestPlan and scheduleStages agree on FU');
+});
+
+test('partial biga only charges biga maturation on the hydrated flour fraction', () => {
+  const full = maturationUnits(scheduleStages(DEFAULT_SCHEDULE, { prefermentFlourPct: 100 }));
+  const half = maturationUnits(scheduleStages(DEFAULT_SCHEDULE, { prefermentFlourPct: 50 }));
+  assert.ok(half < full - 4, `50% biga should accumulate less maturation than 100% biga (${half.toFixed(1)} vs ${full.toFixed(1)})`);
+});
+
+test('referenceFor requires a strong bake (>= 4.0) and honours the active fermentation model', () => {
+  const badBake = {
+    title: 'Disaster',
+    planned: false,
+    bakedAt: '2026-09-20T18:00',
+    recipe: { ...DEFAULT_RECIPE, baseYeastPct: 0.5 },
+    schedule: { ...DEFAULT_SCHEDULE },
+    scores: { canotto: 2, honeycomb: 2 },
+  };
+  assert.equal(referenceFor({ bakes: [badBake] }, DEFAULT_MODEL), HOUSE_REFERENCE, 'low-scoring bake is ignored');
+
+  const goodBake = {
+    title: 'Winner',
+    planned: false,
+    bakedAt: '2026-09-21T18:00',
+    recipe: { ...DEFAULT_RECIPE, baseYeastPct: 0.11 },
+    schedule: { ...DEFAULT_SCHEDULE },
+    scores: { canotto: 5, honeycomb: 4 },
+  };
+  const customModel = { ...DEFAULT_MODEL, q10Cold: 4.0 };
+  const refDefault = referenceFor({ bakes: [goodBake] }, DEFAULT_MODEL);
+  const refCustom = referenceFor({ bakes: [goodBake] }, customModel);
+  assert.ok(refDefault.label.includes('Winner'), 'a >= 4.0 bake becomes the reference');
+  assert.notEqual(refDefault.fu, refCustom.fu, 'reference FU follows the active model');
+});
+
+test('unified fermentation and maturation verdicts agree on thresholds', () => {
+  assert.equal(fermentVerdict(1.0).key, 'on');
+  assert.equal(fermentVerdict(0.75).key, 'low');
+  assert.equal(fermentVerdict(0.55).key, 'far-low');
+  assert.equal(fermentVerdict(1.3).key, 'high');
+  assert.equal(fermentVerdict(1.6).key, 'far-high');
+
+  assert.equal(maturationVerdict(0.85).key, 'on');
+  assert.equal(maturationVerdict(0.95).key, 'on');
+  assert.equal(maturationVerdict(1.05).key, 'long');
+  assert.equal(maturationVerdict(1.2).key, 'far-long');
+});
+
+test('discardCurrent preserves active Protocol progress while reverting recipe edits', () => {
+  globalThis.localStorage.clear();
+  resetAll();
+  const initialSessionId = storeLoad().current.id;
+  storeUpdate((st) => {
+    st.current.done = ['p1-1', 'p1-3'];
+    st.current.doneAt = { 'p1-1': Date.parse('2026-09-20T08:00:00Z'), 'p1-3': Date.parse('2026-09-20T08:15:00Z') };
+    st.current.actuals.fdtC = 22.5;
+    st.current.notes = 'Mid-bake note';
+  });
+  editCurrent((cur) => { cur.recipe.hydrationPct = 76; });
+  assert.equal(hasActiveRun(storeLoad()), true, 'session has active run');
+
+  discardCurrent();
+  const after = storeLoad();
+  assert.equal(after.current.recipe.hydrationPct, DEFAULT_RECIPE.hydrationPct, 'recipe edit discarded');
+  assert.deepEqual(after.current.done, ['p1-1', 'p1-3'], 'checked steps survive discard');
+  assert.equal(after.current.actuals.fdtC, 22.5, 'measurements survive discard');
+  assert.equal(after.current.notes, 'Mid-bake note', 'notes survive discard');
+  assert.equal(after.current.id, initialSessionId, 'session id survives discard');
+
+  // Switching to another recipe DOES rotate session id and reset run.
+  const other = addRecipe({ id: 'r-other', name: 'Other', recipe: DEFAULT_RECIPE, schedule: DEFAULT_SCHEDULE });
+  activateRecipe(other.id);
+  assert.notEqual(storeLoad().current.id, initialSessionId, 'switching recipes mints a fresh session id');
+  assert.deepEqual(storeLoad().current.done, [], 'switching recipes starts a clean run');
+  globalThis.localStorage.clear();
+});
+
+test('repairValues preserves an all-bulk cold ferment with coldProofHours = 0', () => {
+  const holder = {
+    recipe: { ...DEFAULT_RECIPE },
+    schedule: { ...DEFAULT_SCHEDULE, bulkColdHours: 48, coldProofHours: 0 },
+  };
+  const fixed = repairValues(holder);
+  assert.deepEqual(fixed, [], 'all-bulk schedule is valid and untouched');
+  assert.equal(holder.schedule.coldProofHours, 0);
+});
+
+test('all-frozen batch skips the fresh cold proof step', () => {
+  const allFrozen = computeRecipe({ balls: 4, frozenBalls: 4 });
+  const steps = activeSteps({ c: allFrozen, S: DEFAULT_SCHEDULE });
+  assert.ok(!steps.some((s) => s.id === 'p4-1'), 'p4-1 drops out when freshBalls is 0');
 });
 
 await queue;

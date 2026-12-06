@@ -5,10 +5,10 @@
 // it scored. Pick a flour, take the suggested defaults, name it, and it
 // becomes yours to edit and to score.
 
-import { DEFAULT_RECIPE } from './dough.js?v=2313eb03';
-import { DEFAULT_SCHEDULE } from './protocol.js?v=2313eb03';
-import { blendStats, blendLabel } from './flours.js?v=2313eb03';
-import { suggestPlan, defaultLeadHours } from './advisor.js?v=2313eb03';
+import { DEFAULT_RECIPE } from './dough.js?v=91b9b842';
+import { DEFAULT_SCHEDULE } from './protocol.js?v=91b9b842';
+import { blendStats, blendLabel } from './flours.js?v=91b9b842';
+import { suggestPlan } from './advisor.js?v=91b9b842';
 
 export const SCORE_KEYS = [
   { key: 'canotto', label: 'Canotto height', hint: '1 flat, 5 massive' },
@@ -36,12 +36,12 @@ export function newId(prefix = 'r') {
  */
 export function recipeFromBlend(flours, opts = {}) {
   const blend = blendStats(flours);
-  const totalHours = Number.isFinite(opts.totalHours) ? opts.totalHours : defaultLeadHours(blend);
-  const plan = suggestPlan(blend, { ...opts, flours, totalHours });
+  const plan = suggestPlan(blend, { ...opts, flours });
+  const totalHours = Math.round(plan.totalHours);
 
   return {
     id: newId(),
-    name: opts.name || `${blendLabel(flours)}, ${Math.round(totalHours)} hour`,
+    name: opts.name || `${blendLabel(flours)}, ${totalHours} hour`,
     // Anything generated from a flour belongs to the baker. Only the shipped
     // protocol is 'house'.
     origin: opts.origin || 'user',

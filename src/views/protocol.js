@@ -1,21 +1,21 @@
 // Protocol: the schedule solved backwards from your launch time, and the
 // 19 steps with the measurements you take as you go.
 
-import { h, card, numberField, selectField, pill, stat, toast, icon, confirmDialog, clockAt, fmtClock, fmtDay, fmtDateTime } from '../lib/ui.js?v=2313eb03';
-import { update, editCurrent, startNewSession, photosForBake, snapshotBake, addBake } from '../lib/store.js?v=2313eb03';
-import { PHASES, STEPS, activeSteps, scheduleStages, stampBounds, clampStamp } from '../model/protocol.js?v=2313eb03';
-import { fermentUnits, maturationUnits } from '../model/ferment.js?v=2313eb03';
-import { fmtDuration, fmtTemp, round } from '../model/units.js?v=2313eb03';
-import { timelineChart, SERIES_COLORS } from '../lib/charts.js?v=2313eb03';
-import { tempField, scoreInputs, stars } from './common.js?v=2313eb03';
-import { photoStrip, dropPhotosFor } from './photos-ui.js?v=2313eb03';
-import { METRIC_DEFS, metricField, stampField } from './record-ui.js?v=2313eb03';
-import { MATURATION_TARGET, MATURATION_WINDOW } from '../model/advisor.js?v=2313eb03';
-import { overallScore } from '../model/recipes.js?v=2313eb03';
-import { diagnose } from '../model/diagnostics.js?v=2313eb03';
-import { go } from '../app.js?v=2313eb03';
-import { heatModulation, faultBrowser } from './oven.js?v=2313eb03';
-import { actualStages, projectedStages, drifts, projectedLaunch, sayDrift, hasTimings, PHASE_BOUNDS, trimmablePhases, trimStage, trimForMaturation } from '../model/timeline.js?v=2313eb03';
+import { h, card, numberField, selectField, pill, stat, toast, icon, confirmDialog, clockAt, fmtClock, fmtDay, fmtDateTime } from '../lib/ui.js?v=91b9b842';
+import { update, editCurrent, startNewSession, photosForBake, snapshotBake, addBake } from '../lib/store.js?v=91b9b842';
+import { PHASES, STEPS, activeSteps, scheduleStages, stampBounds, clampStamp } from '../model/protocol.js?v=91b9b842';
+import { fermentUnits, maturationUnits } from '../model/ferment.js?v=91b9b842';
+import { fmtDuration, fmtTemp, round } from '../model/units.js?v=91b9b842';
+import { timelineChart, SERIES_COLORS } from '../lib/charts.js?v=91b9b842';
+import { tempField, scoreInputs, stars } from './common.js?v=91b9b842';
+import { photoStrip, dropPhotosFor } from './photos-ui.js?v=91b9b842';
+import { METRIC_DEFS, metricField, stampField } from './record-ui.js?v=91b9b842';
+import { MATURATION_TARGET, MATURATION_WINDOW, maturationVerdict as advisorMaturationVerdict } from '../model/advisor.js?v=91b9b842';
+import { overallScore } from '../model/recipes.js?v=91b9b842';
+import { diagnose } from '../model/diagnostics.js?v=91b9b842';
+import { go } from '../app.js?v=91b9b842';
+import { heatModulation, faultBrowser } from './oven.js?v=91b9b842';
+import { actualStages, projectedStages, drifts, projectedLaunch, sayDrift, hasTimings, PHASE_BOUNDS, trimmablePhases, trimStage, trimForMaturation } from '../model/timeline.js?v=91b9b842';
 
 export default function renderProtocol(ctx) {
   // Everything about real times is worked out once, here, so a step and the
@@ -45,7 +45,7 @@ export default function renderProtocol(ctx) {
 
 function actualCard(ctx) {
   const { s, u, S, c, sched, doneAt } = ctx;
-  const planned = scheduleStages(S);
+  const planned = scheduleStages(S, c.recipe);
   const stages = actualStages({ doneAt, schedule: S, planned });
   const proj = projectedLaunch({ doneAt, at: sched.at, launchISO: s.current.launchISO });
 
@@ -220,10 +220,10 @@ function choice(title, note, iconName, label, onClick) {
  */
 function maturationVerdict(load) {
   if (load === null) return null;
-  if (load > 1.15) return { tone: 'bad', text: (mu, ceil) => `${mu.toFixed(0)} MU is past the ${ceil} this flour can take. The enzymes will have gone too far: expect a slack dough that tears when you open it.` };
-  if (load > MATURATION_WINDOW.high) return { tone: 'warn', text: (mu, ceil) => `${mu.toFixed(0)} MU is over the ${ceil} this flour can take. Take time out of a phase below, or accept a softer dough.` };
-  if (load > 0.9) return { tone: 'warn', text: (mu, ceil) => `${mu.toFixed(0)} MU is near the top of the ${ceil} this flour can take. It will work, with no margin if the fridge runs warm.` };
-  if (load < MATURATION_WINDOW.low) return { tone: 'warn', text: (mu, ceil) => `${mu.toFixed(0)} MU is short of what ${ceil} of budget allows. There is room to go longer.` };
+  const v = advisorMaturationVerdict(load);
+  if (v.key === 'far-long') return { tone: 'bad', text: (mu, ceil) => `${mu.toFixed(0)} MU is past the ${ceil} this flour can take. The enzymes will have gone too far: expect a slack dough that tears when you open it.` };
+  if (v.key === 'long') return { tone: 'warn', text: (mu, ceil) => `${mu.toFixed(0)} MU is over the ${ceil} this flour can take. Take time out of a phase below, or accept a softer dough.` };
+  if (v.key === 'short' || v.key === 'far-short') return { tone: v.tone, text: (mu, ceil) => `${mu.toFixed(0)} MU is short of what ${ceil} of budget allows. There is room to go longer.` };
   return { tone: 'good', text: (mu, ceil) => `${mu.toFixed(0)} MU sits comfortably inside the ${ceil} this flour can take.` };
 }
 
@@ -256,9 +256,9 @@ const setLaunch = (value) => {
 };
 
 function scheduleCard(ctx) {
-  const { s, u, S, sched } = ctx;
+  const { s, u, S, c, sched } = ctx;
   const launch = launchDate(ctx);
-  const stages = scheduleStages(S);
+  const stages = scheduleStages(S, c.recipe);
   const fu = fermentUnits(stages, ctx.model);
   const mu = maturationUnits(stages, ctx.model);
   const m = sched.marks;

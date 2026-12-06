@@ -58,7 +58,7 @@ export function card(title, subtitle, ...body) {
  * Bounds are applied when the field is left, not per keystroke, so typing 7 on
  * the way to 70 is not clamped up to the minimum.
  */
-export function numberField({ label, value, min, max, step = 1, suffix, onInput, hint, hintTone, id, allowEmpty = false }) {
+export function numberField({ label, key, value, min, max, step = 1, suffix, onInput, hint, hintTone, id, allowEmpty = false }) {
   const commit = (raw, clamp) => {
     if (raw === '') {
       if (allowEmpty) onInput(null);
@@ -75,12 +75,13 @@ export function numberField({ label, value, min, max, step = 1, suffix, onInput,
 
   const input = h('input', {
     type: 'number',
+    inputmode: Number(step) < 1 ? 'decimal' : 'numeric',
     value: value ?? '',
     min,
     max,
     step,
     id,
-    dataset: { k: String(label) },
+    dataset: { k: String(key || label) },
     onInput: (e) => commit(e.target.value, false),
     onChange: (e) => commit(e.target.value, true),
   });
@@ -93,8 +94,8 @@ export function numberField({ label, value, min, max, step = 1, suffix, onInput,
   );
 }
 
-export function selectField({ label, value, options, onChange, hint, groups }) {
-  const sel = h('select', { dataset: { k: String(label) }, onChange: (e) => onChange(e.target.value) });
+export function selectField({ label, key, value, options, onChange, hint, groups }) {
+  const sel = h('select', { dataset: { k: String(key || label) }, onChange: (e) => onChange(e.target.value) });
   if (groups) {
     for (const g of groups) {
       const og = h('optgroup', { label: g.label });
@@ -107,23 +108,48 @@ export function selectField({ label, value, options, onChange, hint, groups }) {
   return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), h('span', { class: 'field-input' }, sel), hint ? h('span', { class: 'hint' }, hint) : null);
 }
 
-export function sliderField({ label, value, min, max, step = 1, onInput, format }) {
-  const out = h('output', {}, format ? format(value) : String(value));
+export function sliderField({ label, key, value, min, max, step = 1, onInput, format, hint }) {
+  const formatted = (v) => (format ? format(v) : String(v));
+  const out = h('output', {}, formatted(value));
   const input = h('input', {
     type: 'range',
     min,
     max,
     step,
     value,
-    dataset: { k: String(label) },
-    // Dragging only moves the readout. Committing on release means the screen
-    // is not rebuilt under the thumb, which would end the drag.
+    'aria-valuetext': formatted(value),
+    dataset: { k: String(key || label) },
     onInput: (e) => {
-      out.textContent = format ? format(Number(e.target.value)) : e.target.value;
+      const n = Number(e.target.value);
+      out.textContent = formatted(n);
+      input.setAttribute('aria-valuetext', formatted(n));
+      syncSlider(input);
+      // Full DOM redraw is held off while draggingSlider is active; calling
+      // onInput live lets in-place [data-live] readouts follow the thumb.
+      onInput(n);
     },
-    onChange: (e) => onInput(Number(e.target.value)),
+    onChange: (e) => {
+      const n = Number(e.target.value);
+      out.textContent = formatted(n);
+      input.setAttribute('aria-valuetext', formatted(n));
+      syncSlider(input);
+      onInput(n);
+    },
   });
-  return h('label', { class: 'field slider' }, h('span', { class: 'field-label' }, label, out), input);
+  syncSlider(input);
+  return h(
+    'label',
+    { class: 'field slider' },
+    h('span', { class: 'field-label' }, label, out),
+    input,
+    hint ? h('span', { class: 'hint' }, hint) : null
+  );
+}
+
+function syncSlider(el) {
+  el.style.setProperty('--attr-min', el.min || '0');
+  el.style.setProperty('--attr-max', el.max || '100');
+  el.style.setProperty('--control-value', el.value || '0');
 }
 
 export function textField({ label, value, onInput, placeholder, rows }) {
@@ -163,33 +189,41 @@ export function toast(message) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-export function confirmDialog(message, onConfirm, confirmLabel = 'Confirm') {
+export function confirmDialog(message, onConfirm, confirmLabel = 'Confirm', { tone = 'danger', onCancel, cancelLabel = 'Cancel' } = {}) {
+  const cancelBtn = h('button', { class: 'btn ghost', value: 'cancel', autofocus: true }, cancelLabel);
+  const okBtn = h('button', { class: `btn ${tone === 'primary' ? '' : tone}`.trim(), value: 'confirm' }, confirmLabel);
   const dlg = h(
-    'div',
-    { class: 'modal-backdrop', onClick: (e) => e.target.classList.contains('modal-backdrop') && dlg.remove() },
+    'dialog',
+    { class: 'modal', 'aria-label': 'Confirmation', closedby: 'any' },
     h(
-      'div',
-      { class: 'modal' },
+      'form',
+      { method: 'dialog', class: 'modal-form' },
       h('p', {}, message),
-      h(
-        'div',
-        { class: 'modal-actions' },
-        h('button', { class: 'btn ghost', onClick: () => dlg.remove() }, 'Cancel'),
-        h(
-          'button',
-          {
-            class: 'btn danger',
-            onClick: () => {
-              dlg.remove();
-              onConfirm();
-            },
-          },
-          confirmLabel
-        )
-      )
+      h('div', { class: 'modal-actions' }, cancelBtn, okBtn)
     )
   );
+
+  // Light-dismiss backdrop click fallback for browsers without `closedby`.
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+    dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dlg.close('cancel'); });
+  }
+
+  dlg.addEventListener('close', () => {
+    const result = dlg.returnValue;
+    dlg.returnValue = '';
+    dlg.remove();
+    if (result === 'confirm') onConfirm();
+    else onCancel?.();
+  });
+
   document.body.appendChild(dlg);
+  dlg.showModal();
 }
 
 /** Format a minutes-from-launch offset against a launch Date. */

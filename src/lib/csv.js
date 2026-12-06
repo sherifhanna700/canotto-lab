@@ -1,12 +1,12 @@
 // CSV export. One row per bake, with the derived numbers already worked out so
 // the file is useful in a spreadsheet without redoing the maths.
 
-import { computeRecipe } from '../model/dough.js?v=2313eb03';
-import { scheduleStages } from '../model/protocol.js?v=2313eb03';
-import { fermentUnits } from '../model/ferment.js?v=2313eb03';
-import { overallScore, SCORE_KEYS } from '../model/recipes.js?v=2313eb03';
-import { cToF } from '../model/units.js?v=2313eb03';
-import { ovenLabel, mixerLabel } from '../model/equipment.js?v=2313eb03';
+import { computeRecipe } from '../model/dough.js?v=91b9b842';
+import { scheduleStages } from '../model/protocol.js?v=91b9b842';
+import { fermentUnits } from '../model/ferment.js?v=91b9b842';
+import { overallScore, SCORE_KEYS } from '../model/recipes.js?v=91b9b842';
+import { cToF } from '../model/units.js?v=91b9b842';
+import { ovenLabel, mixerLabel } from '../model/equipment.js?v=91b9b842';
 
 const COLUMNS = [
   ['id', (b) => b.id],

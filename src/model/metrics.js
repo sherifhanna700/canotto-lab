@@ -3,15 +3,14 @@
 // Compare and Lab both work off this list, so adding a field here makes it
 // available as an axis, a grouping and a correlation candidate everywhere.
 
-import { computeRecipe } from './dough.js?v=2313eb03';
-import { scheduleStages } from './protocol.js?v=2313eb03';
-import { projectedStages, PHASE_BOUNDS, hasTimings } from './timeline.js?v=2313eb03';
-import { fermentUnits, maturationUnits } from './ferment.js?v=2313eb03';
-import { convertYeast } from './dough.js?v=2313eb03';
-import { overallScore, SCORE_KEYS } from './recipes.js?v=2313eb03';
-import { maturationCeilingForW } from './flours.js?v=2313eb03';
-import { toDisplay } from './units.js?v=2313eb03';
-import { ovenLabel, mixerLabel } from './equipment.js?v=2313eb03';
+import { computeRecipe, convertYeast, effectiveYeastPct } from './dough.js?v=91b9b842';
+import { scheduleStages } from './protocol.js?v=91b9b842';
+import { projectedStages, PHASE_BOUNDS, hasTimings } from './timeline.js?v=91b9b842';
+import { fermentUnits, maturationUnits } from './ferment.js?v=91b9b842';
+import { overallScore, SCORE_KEYS } from './recipes.js?v=91b9b842';
+import { maturationCeilingForW } from './flours.js?v=91b9b842';
+import { toDisplay } from './units.js?v=91b9b842';
+import { ovenLabel, mixerLabel } from './equipment.js?v=91b9b842';
 
 /** One phase's length, found by name so inserting a phase cannot shift it. */
 const phaseHours = (d, name) => d.stages.find((x) => x.name === name)?.hours ?? 0;
@@ -75,7 +74,7 @@ function numOrNull(v) {
 /** Derived values every accessor above may rely on. */
 export function derive(bake, model) {
   const c = computeRecipe(bake.recipe);
-  const planned = scheduleStages(bake.schedule);
+  const planned = scheduleStages(bake.schedule, bake.recipe);
   /*
    * Judge a bake on what the dough actually got, not on what was written down
    * for it. Where a phase was timed, the real duration is used; where it was
@@ -86,7 +85,7 @@ export function derive(bake, model) {
     ? projectedStages({ doneAt: bake.doneAt, schedule: bake.schedule, planned })
     : planned;
   const fu = fermentUnits(stages, model);
-  const idy = convertYeast(bake.recipe.baseYeastPct, bake.recipe.yeastType, 'idy');
+  const idy = convertYeast(effectiveYeastPct(bake.recipe), bake.recipe.yeastType || 'idy', 'idy');
   const mu = maturationUnits(stages, model);
   const ceiling = maturationCeilingForW(c.blend?.w);
   return { c, stages, planned, timed: hasTimings(bake.doneAt), fu, idy, mu, maturationPct: ceiling ? (mu / ceiling) * 100 : null };

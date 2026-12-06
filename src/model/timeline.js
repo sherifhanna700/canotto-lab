@@ -18,7 +18,7 @@
  * physically changes place or state, which is why they are the ones worth
  * timing: everything between them is the same dough at the same temperature.
  */
-import { DEFAULT_MODEL, maturationRateAt, maturationUnits } from './ferment.js?v=2313eb03';
+import { DEFAULT_MODEL, maturationRateAt, maturationUnits } from './ferment.js?v=91b9b842';
 
 export const PHASE_BOUNDS = [
   { name: 'Biga ambient rest', from: 'p1-3', to: 'p1-4', tempKey: 'bigaRoomTempC', plan: 'bigaRestHours' },
@@ -77,13 +77,15 @@ export function actualStages({ doneAt = {}, schedule = {}, planned = [], now = D
     const ended = stamp(doneAt, bound.to);
     const tempC = Number.isFinite(schedule[bound.tempKey]) ? schedule[bound.tempKey] : fallback.tempC;
 
+    const shareProp = Number.isFinite(Number(fallback.flourShare)) ? { flourShare: fallback.flourShare } : {};
+
     if (started !== null && ended !== null && ended > started) {
-      return { name: bound.name, hours: (ended - started) / HOUR, tempC, state: 'done', started, ended };
+      return { name: bound.name, hours: (ended - started) / HOUR, tempC, ...shareProp, state: 'done', started, ended };
     }
     if (started !== null) {
-      return { name: bound.name, hours: Math.max(0, (now - started) / HOUR), tempC, state: 'running', started, ended: null };
+      return { name: bound.name, hours: Math.max(0, (now - started) / HOUR), tempC, ...shareProp, state: 'running', started, ended: null };
     }
-    return { name: bound.name, hours: fallback.hours ?? 0, tempC, state: 'planned', started: null, ended: null };
+    return { name: bound.name, hours: fallback.hours ?? 0, tempC, ...shareProp, state: 'planned', started: null, ended: null };
   });
 }
 
