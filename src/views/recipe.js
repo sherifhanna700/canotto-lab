@@ -4,20 +4,20 @@
 // truth, no preview-vs-live split). Saved recipes stay untouched until Save in
 // the bottom bar, and switching away while dirty or mid-run asks first.
 
-import { h, card, numberField, selectField, sliderField, textField, pill, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=f78b6251';
-import { update, editCurrent, addRecipe, deleteRecipe, activateRecipe, isDirty, hasActiveRun, photosForBake, download, exportRecipesJSON, exportRecipeJSON } from '../lib/store.js?v=f78b6251';
-import { ingredientRows, YEAST_LABEL, effectiveYeastPct, convertYeast, computeRecipe } from '../model/dough.js?v=f78b6251';
-import { floursByCountry, blendStats, blendLabel, hydrationRangeForBlend, maturationCeilingForW } from '../model/flours.js?v=f78b6251';
-import { scheduleStages } from '../model/protocol.js?v=f78b6251';
-import { fermentUnits, maturationUnits, stageBreakdown, yeastForFU, doughTempFrom, doughTempVerdict, frictionFrom } from '../model/ferment.js?v=f78b6251';
-import { suggestPlan, reviewPlan, coldProofVerdict, fermentVerdict, referenceFor } from '../model/advisor.js?v=f78b6251';
-import { recipeFromBlend, deriveRecipe, recipeRating } from '../model/recipes.js?v=f78b6251';
-import { fmtGrams, fmtTemp, fmtTempDelta, fmtDuration, round } from '../model/units.js?v=f78b6251';
-import { recipeLink, copyText } from '../lib/share.js?v=f78b6251';
-import { openSharedButton } from './open-ui.js?v=f78b6251';
-import { findMixer, mixerLabel } from '../model/equipment.js?v=f78b6251';
-import { tempField, tempDeltaField, ratingBadge, stars } from './common.js?v=f78b6251';
-import { go, registerLivePatch } from '../app.js?v=f78b6251';
+import { h, card, numberField, selectField, sliderField, textField, pill, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=127ad322';
+import { update, editCurrent, addRecipe, deleteRecipe, activateRecipe, isDirty, hasActiveRun, photosForBake, download, exportRecipesJSON, exportRecipeJSON } from '../lib/store.js?v=127ad322';
+import { ingredientRows, YEAST_LABEL, effectiveYeastPct, convertYeast, computeRecipe } from '../model/dough.js?v=127ad322';
+import { floursByCountry, blendStats, blendLabel, hydrationRangeForBlend, maturationCeilingForW } from '../model/flours.js?v=127ad322';
+import { scheduleStages } from '../model/protocol.js?v=127ad322';
+import { fermentUnits, maturationUnits, stageBreakdown, yeastForFU, doughTempFrom, doughTempVerdict, frictionFrom } from '../model/ferment.js?v=127ad322';
+import { suggestPlan, reviewPlan, coldProofVerdict, fermentVerdict, referenceFor } from '../model/advisor.js?v=127ad322';
+import { recipeFromBlend, deriveRecipe, recipeRating } from '../model/recipes.js?v=127ad322';
+import { fmtGrams, fmtTemp, fmtTempDelta, fmtDuration, round } from '../model/units.js?v=127ad322';
+import { recipeLink, copyText } from '../lib/share.js?v=127ad322';
+import { openSharedButton } from './open-ui.js?v=127ad322';
+import { findMixer, mixerLabel } from '../model/equipment.js?v=127ad322';
+import { tempField, tempDeltaField, ratingBadge, stars } from './common.js?v=127ad322';
+import { go, registerLivePatch } from '../app.js?v=127ad322';
 
 const setRecipe = (patch) => editCurrent((c) => Object.assign(c.recipe, patch));
 const setSchedule = (patch) => editCurrent((c) => Object.assign(c.schedule, patch));

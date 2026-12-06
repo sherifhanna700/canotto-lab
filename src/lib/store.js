@@ -4,11 +4,11 @@
 // app touches storage directly, so swapping in a cloud backend later means
 // reimplementing `load` and `save`, not rewriting the views.
 
-import { DEFAULT_RECIPE } from '../model/dough.js?v=f78b6251';
-import { DEFAULT_SCHEDULE, orderStamps } from '../model/protocol.js?v=f78b6251';
-import { DEFAULT_MODEL } from '../model/ferment.js?v=f78b6251';
-import { starterRecipes, houseRecipe } from '../model/recipes.js?v=f78b6251';
-import { DEFAULT_EQUIPMENT } from '../model/equipment.js?v=f78b6251';
+import { DEFAULT_RECIPE } from '../model/dough.js?v=127ad322';
+import { DEFAULT_SCHEDULE, orderStamps } from '../model/protocol.js?v=127ad322';
+import { DEFAULT_MODEL } from '../model/ferment.js?v=127ad322';
+import { starterRecipes, houseRecipe } from '../model/recipes.js?v=127ad322';
+import { DEFAULT_EQUIPMENT } from '../model/equipment.js?v=127ad322';
 
 const KEY = 'canotto-lab/v1';
 const LEGACY = { steps: 'canotto_master_steps', frozen: 'canotto_frozen_count', metrics: 'canotto_step_metrics' };
@@ -151,6 +151,9 @@ export function load() {
     if (mine) loadRecipeInto(cache, mine, { resetRun: false });
     rescuedId = null;
     save();
+  } else if (migratedOnLoad) {
+    migratedOnLoad = false;
+    save();
   }
 
   const fixed = repairValues(cache.current);
@@ -164,7 +167,8 @@ export function load() {
 /** Deep-merge saved data over the defaults so new fields appear on old saves. */
 function mergeState(base, saved) {
   upgradedHouse = false;
-  const recipes = reconcileRecipes(saved, base);
+  let recipes = reconcileRecipes(saved, base);
+  const bakes = Array.isArray(saved.bakes) ? saved.bakes : [];
   const current = {
     ...base.current,
     ...saved.current,
@@ -177,14 +181,37 @@ function mergeState(base, saved) {
     done: Array.isArray(saved.current?.done) ? saved.current.done : [],
     doneAt: sanitiseDoneAt(saved.current?.doneAt),
   };
-  if (upgradedHouse) {
-    const fresh = recipes.find((r) => r.origin === 'house');
-    if (fresh && current.recipeId === fresh.id && isPreviousShippedHouse({ name: current.title, recipe: current.recipe, schedule: current.schedule })) {
+
+  const fresh = recipes.find((r) => r.origin === 'house');
+
+  // Clean up an accidental "(my version)" fork created when the shipped house
+  // default changed from frozenBalls=4 Cuoco to all-fresh, provided the baker
+  // never edited it or logged a bake against it.
+  const phantom = recipes.find(
+    (r) =>
+      r.id === 'house-canotto-yours' &&
+      isPreviousShippedHouse(r, { allowMyVersion: true }) &&
+      !bakes.some((b) => b.recipeId === r.id)
+  );
+  if (phantom && fresh) {
+    recipes = recipes.filter((r) => r.id !== phantom.id);
+    if (current.recipeId === phantom.id && isPreviousShippedHouse({ name: current.title, recipe: current.recipe, schedule: current.schedule }, { allowMyVersion: true })) {
+      current.recipeId = fresh.id;
+      current.title = fresh.name;
+      current.recipe = JSON.parse(JSON.stringify(fresh.recipe));
+      current.schedule = JSON.parse(JSON.stringify(fresh.schedule));
+    }
+    migratedOnLoad = true;
+  }
+
+  if (upgradedHouse && fresh) {
+    if (current.recipeId === fresh.id && isPreviousShippedHouse({ name: current.title, recipe: current.recipe, schedule: current.schedule })) {
       current.title = fresh.name;
       current.recipe = JSON.parse(JSON.stringify(fresh.recipe));
       current.schedule = JSON.parse(JSON.stringify(fresh.schedule));
     }
     upgradedHouse = false;
+    migratedOnLoad = true;
   }
   return {
     ...base,
@@ -192,7 +219,7 @@ function mergeState(base, saved) {
     settings: { ...base.settings, ...saved.settings, model: { ...base.settings.model, ...(saved.settings?.model || {}) } },
     current,
     recipes,
-    bakes: Array.isArray(saved.bakes) ? saved.bakes : [],
+    bakes,
     photos: Array.isArray(saved.photos) ? saved.photos : [],
     photosRemoved: Array.isArray(saved.photosRemoved) ? saved.photosRemoved : [],
     bakesRemoved: Array.isArray(saved.bakesRemoved) ? saved.bakesRemoved : [],
@@ -311,10 +338,14 @@ function reconcileRecipes(saved, base) {
  */
 let rescuedId = null;
 let upgradedHouse = false;
+let migratedOnLoad = false;
 
 /** True when a stored house entry is an untouched previous shipped default. */
-function isPreviousShippedHouse(entry) {
-  if (!entry || entry.name !== 'Contemporary Canotto (house)') return false;
+function isPreviousShippedHouse(entry, { allowMyVersion = false } = {}) {
+  if (!entry) return false;
+  const okName = entry.name === 'Contemporary Canotto (house)'
+    || (allowMyVersion && entry.name === 'Contemporary Canotto (my version)');
+  if (!okName) return false;
   const r = entry.recipe || {};
   const s = entry.schedule || {};
   const flours = r.flours || [];

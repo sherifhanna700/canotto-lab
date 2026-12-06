@@ -1,21 +1,21 @@
 // Log: every bake, and what the differences between them add up to.
 
-import { h, card, pill, chip, selectField, textField, toast, icon, confirmDialog } from '../lib/ui.js?v=f78b6251';
-import { update, updateBake, deleteBake, download, exportBakesJSON } from '../lib/store.js?v=f78b6251';
-import { computeRecipe } from '../model/dough.js?v=f78b6251';
-import { scheduleStages } from '../model/protocol.js?v=f78b6251';
-import { fermentUnits } from '../model/ferment.js?v=f78b6251';
-import { overallScore } from '../model/recipes.js?v=f78b6251';
-import { FACTORS, OUTCOMES, derive, findFactor, findOutcome, factorValue, factorLabel } from '../model/metrics.js?v=f78b6251';
-import { scatterChart, barChart, linearFit } from '../lib/charts.js?v=f78b6251';
-import { fmtTemp, fmtDuration, round } from '../model/units.js?v=f78b6251';
-import { diagnose, DIAGNOSTICS } from '../model/diagnostics.js?v=f78b6251';
-import { stars, scoreInputs } from './common.js?v=f78b6251';
-import { bakeCSV } from '../lib/csv.js?v=f78b6251';
-import { actualStages, hasTimings, sayDrift } from '../model/timeline.js?v=f78b6251';
-import { STEPS, STEP_IDS, orderStamps } from '../model/protocol.js?v=f78b6251';
-import { photoStrip, photoCount, dropPhotosFor } from './photos-ui.js?v=f78b6251';
-import { metricField, METRIC_KEYS, stampField } from './record-ui.js?v=f78b6251';
+import { h, card, pill, chip, selectField, textField, toast, icon, confirmDialog } from '../lib/ui.js?v=127ad322';
+import { update, updateBake, deleteBake, download, exportBakesJSON } from '../lib/store.js?v=127ad322';
+import { computeRecipe } from '../model/dough.js?v=127ad322';
+import { scheduleStages } from '../model/protocol.js?v=127ad322';
+import { fermentUnits } from '../model/ferment.js?v=127ad322';
+import { overallScore } from '../model/recipes.js?v=127ad322';
+import { FACTORS, OUTCOMES, derive, findFactor, findOutcome, factorValue, factorLabel } from '../model/metrics.js?v=127ad322';
+import { scatterChart, barChart, linearFit } from '../lib/charts.js?v=127ad322';
+import { fmtTemp, fmtDuration, round } from '../model/units.js?v=127ad322';
+import { diagnose, DIAGNOSTICS } from '../model/diagnostics.js?v=127ad322';
+import { stars, scoreInputs } from './common.js?v=127ad322';
+import { bakeCSV } from '../lib/csv.js?v=127ad322';
+import { actualStages, hasTimings, sayDrift } from '../model/timeline.js?v=127ad322';
+import { STEPS, STEP_IDS, orderStamps } from '../model/protocol.js?v=127ad322';
+import { photoStrip, photoCount, dropPhotosFor } from './photos-ui.js?v=127ad322';
+import { metricField, METRIC_KEYS, stampField } from './record-ui.js?v=127ad322';
 
 export default function renderLog(ctx) {
   const { s } = ctx;

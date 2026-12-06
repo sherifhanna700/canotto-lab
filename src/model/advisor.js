@@ -12,11 +12,11 @@
 //                    near the reference schedule, so a reference bake is all
 //                    that is needed and no invented constant is involved.
 
-import { maturationUnits, fermentUnits, maturationRateAt, yeastForFU, DEFAULT_MODEL } from './ferment.js?v=f78b6251';
-import { maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=f78b6251';
-import { convertYeast, effectiveYeastPct } from './dough.js?v=f78b6251';
-import { DEFAULT_SCHEDULE, scheduleStages } from './protocol.js?v=f78b6251';
-import { projectedStages, hasTimings } from './timeline.js?v=f78b6251';
+import { maturationUnits, fermentUnits, maturationRateAt, yeastForFU, DEFAULT_MODEL } from './ferment.js?v=127ad322';
+import { maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=127ad322';
+import { convertYeast, effectiveYeastPct } from './dough.js?v=127ad322';
+import { DEFAULT_SCHEDULE, scheduleStages } from './protocol.js?v=127ad322';
+import { projectedStages, hasTimings } from './timeline.js?v=127ad322';
 
 /** Share of total maturation time biga phases take before capping at practical biga limits. */
 const TIME_SHARES = { bigaRest: 0.043, bigaCold: 0.192 };

@@ -7,8 +7,8 @@
 // One implementation, used from both. The rule it enforces is that opening
 // adds; only a full backup replaces anything, and that asks first.
 
-import { h, icon, toast, confirmDialog } from '../lib/ui.js?v=f78b6251';
-import { openShared, importJSON, load, update } from '../lib/store.js?v=f78b6251';
+import { h, icon, toast, confirmDialog } from '../lib/ui.js?v=127ad322';
+import { openShared, importJSON, load, update } from '../lib/store.js?v=127ad322';
 
 /**
  * Ask for a file without a dialog of our own.

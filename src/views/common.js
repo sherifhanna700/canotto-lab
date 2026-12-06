@@ -1,8 +1,8 @@
 // Shared view pieces.
 
-import { h, numberField, selectField, pill } from '../lib/ui.js?v=f78b6251';
-import { toDisplay, fromDisplay, deltaToDisplay, deltaFromDisplay, round } from '../model/units.js?v=f78b6251';
-import { SCORE_KEYS, overallScore } from '../model/recipes.js?v=f78b6251';
+import { h, numberField, selectField, pill } from '../lib/ui.js?v=127ad322';
+import { toDisplay, fromDisplay, deltaToDisplay, deltaFromDisplay, round } from '../model/units.js?v=127ad322';
+import { SCORE_KEYS, overallScore } from '../model/recipes.js?v=127ad322';
 
 /** A temperature input that stores °C but shows whatever unit is selected. */
 export function tempField({ label, key, valueC, unit, onChange, hint, step = 1, min, max, allowEmpty = false }) {

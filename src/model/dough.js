@@ -2,8 +2,8 @@
 // bake log snapshots) reads the object this returns, so the numbers in the
 // checklist and the numbers in the calculator can never drift apart.
 
-import { blendStats, blendLabel, flourName, maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=f78b6251';
-import { reconcile, splitDoses } from './units.js?v=f78b6251';
+import { blendStats, blendLabel, flourName, maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=127ad322';
+import { reconcile, splitDoses } from './units.js?v=127ad322';
 
 /** Relative potency, referenced to instant dry yeast. */
 export const YEAST_FACTOR = { idy: 1, ady: 1.25, fresh: 3 };

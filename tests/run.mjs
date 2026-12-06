@@ -2241,6 +2241,18 @@ test('an untouched previous Cuoco house protocol upgrades cleanly to Nuvola Supe
   assert.equal(upgraded.current.recipe.hydrationPct, 72);
   assert.equal(upgraded.current.recipe.frozenBalls, 0);
 
+  // A phantom "(my version)" fork created by an earlier default change is cleaned up automatically.
+  const phantom = { ...oldCuoco, id: 'house-canotto-yours', name: 'Contemporary Canotto (my version)', origin: 'user', derivedFrom: 'house-canotto' };
+  const cleaned = replaceState({
+    version: 1,
+    recipes: [phantom, oldCuoco],
+    bakes: [],
+    current: { recipeId: phantom.id, title: phantom.name, recipe: phantom.recipe, schedule: phantom.schedule },
+  });
+  assert.equal(cleaned.recipes.length, 1, 'unmodified phantom fork is removed');
+  assert.equal(cleaned.current.recipeId, 'house-canotto', 'active session moves cleanly to Nuvola Super house protocol');
+  assert.equal(cleaned.current.recipe.flours[0].id, 'caputo-nuvola-super');
+
   // A genuinely customized house recipe is still rescued.
   const customHouse = { ...oldCuoco, name: 'My Custom House', recipe: { ...oldCuoco.recipe, hydrationPct: 75 } };
   const rescued = replaceState({

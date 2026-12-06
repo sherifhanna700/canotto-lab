@@ -4,9 +4,9 @@
 // added to it afterwards are the same picture, and the session keeps the id it
 // will be filed under, so nothing is re-attached when the bake is filed.
 
-import { h, toast, icon, confirmDialog } from '../lib/ui.js?v=f78b6251';
-import { update, photosForBake, addPhotoRecord, removePhotoRecord, removePhotoRecordsFor } from '../lib/store.js?v=f78b6251';
-import * as photos from '../lib/photos.js?v=f78b6251';
+import { h, toast, icon, confirmDialog } from '../lib/ui.js?v=127ad322';
+import { update, photosForBake, addPhotoRecord, removePhotoRecord, removePhotoRecordsFor } from '../lib/store.js?v=127ad322';
+import * as photos from '../lib/photos.js?v=127ad322';
 
 export const urlCache = new Map();
 const urlLoading = new Set();
