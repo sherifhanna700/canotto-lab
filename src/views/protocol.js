@@ -1,21 +1,21 @@
 // Protocol: the schedule solved backwards from your launch time, and the
 // 19 steps with the measurements you take as you go.
 
-import { h, card, numberField, selectField, pill, stat, toast, icon, confirmDialog, clockAt, fmtClock, fmtDay, fmtDateTime } from '../lib/ui.js?v=91b9b842';
-import { update, editCurrent, startNewSession, photosForBake, snapshotBake, addBake } from '../lib/store.js?v=91b9b842';
-import { PHASES, STEPS, activeSteps, scheduleStages, stampBounds, clampStamp } from '../model/protocol.js?v=91b9b842';
-import { fermentUnits, maturationUnits } from '../model/ferment.js?v=91b9b842';
-import { fmtDuration, fmtTemp, round } from '../model/units.js?v=91b9b842';
-import { timelineChart, SERIES_COLORS } from '../lib/charts.js?v=91b9b842';
-import { tempField, scoreInputs, stars } from './common.js?v=91b9b842';
-import { photoStrip, dropPhotosFor } from './photos-ui.js?v=91b9b842';
-import { METRIC_DEFS, metricField, stampField } from './record-ui.js?v=91b9b842';
-import { MATURATION_TARGET, MATURATION_WINDOW, maturationVerdict as advisorMaturationVerdict } from '../model/advisor.js?v=91b9b842';
-import { overallScore } from '../model/recipes.js?v=91b9b842';
-import { diagnose } from '../model/diagnostics.js?v=91b9b842';
-import { go } from '../app.js?v=91b9b842';
-import { heatModulation, faultBrowser } from './oven.js?v=91b9b842';
-import { actualStages, projectedStages, drifts, projectedLaunch, sayDrift, hasTimings, PHASE_BOUNDS, trimmablePhases, trimStage, trimForMaturation } from '../model/timeline.js?v=91b9b842';
+import { h, card, numberField, selectField, pill, stat, toast, icon, confirmDialog, clockAt, fmtClock, fmtDay, fmtDateTime } from '../lib/ui.js?v=f78b6251';
+import { update, editCurrent, startNewSession, photosForBake, snapshotBake, addBake } from '../lib/store.js?v=f78b6251';
+import { PHASES, STEPS, activeSteps, scheduleStages, stampBounds, clampStamp } from '../model/protocol.js?v=f78b6251';
+import { fermentUnits, maturationUnits } from '../model/ferment.js?v=f78b6251';
+import { fmtDuration, fmtTemp, round } from '../model/units.js?v=f78b6251';
+import { timelineChart, SERIES_COLORS } from '../lib/charts.js?v=f78b6251';
+import { tempField, scoreInputs, stars } from './common.js?v=f78b6251';
+import { photoStrip, dropPhotosFor } from './photos-ui.js?v=f78b6251';
+import { METRIC_DEFS, metricField, stampField } from './record-ui.js?v=f78b6251';
+import { MATURATION_TARGET, MATURATION_WINDOW, maturationVerdict as advisorMaturationVerdict } from '../model/advisor.js?v=f78b6251';
+import { overallScore } from '../model/recipes.js?v=f78b6251';
+import { diagnose } from '../model/diagnostics.js?v=f78b6251';
+import { go } from '../app.js?v=f78b6251';
+import { heatModulation, faultBrowser } from './oven.js?v=f78b6251';
+import { actualStages, projectedStages, drifts, projectedLaunch, sayDrift, hasTimings, PHASE_BOUNDS, trimmablePhases, trimStage, trimForMaturation } from '../model/timeline.js?v=f78b6251';
 
 export default function renderProtocol(ctx) {
   // Everything about real times is worked out once, here, so a step and the

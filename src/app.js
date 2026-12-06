@@ -1,16 +1,16 @@
 // App shell: tab routing, the shared render context, and the unit toggle.
 
-import { load, subscribe, update, addRecipe, activateRecipe, hasActiveRun, isDirty, saveCurrent, discardCurrent } from './lib/store.js?v=91b9b842';
-import { readRecipeLink } from './lib/share.js?v=91b9b842';
-import { THEMES, readTheme, setTheme, nextTheme, applyTheme, watchSystem, resolved } from './lib/theme.js?v=91b9b842';
-import { h, $, icon, clear, toast } from './lib/ui.js?v=91b9b842';
-import { computeRecipe } from './model/dough.js?v=91b9b842';
-import { solveSchedule, activeSteps } from './model/protocol.js?v=91b9b842';
+import { load, subscribe, update, addRecipe, activateRecipe, hasActiveRun, isDirty, saveCurrent, discardCurrent } from './lib/store.js?v=f78b6251';
+import { readRecipeLink } from './lib/share.js?v=f78b6251';
+import { THEMES, readTheme, setTheme, nextTheme, applyTheme, watchSystem, resolved } from './lib/theme.js?v=f78b6251';
+import { h, $, icon, clear, toast } from './lib/ui.js?v=f78b6251';
+import { computeRecipe } from './model/dough.js?v=f78b6251';
+import { solveSchedule, activeSteps } from './model/protocol.js?v=f78b6251';
 
-import renderRecipe from './views/recipe.js?v=91b9b842';
-import renderProtocol from './views/protocol.js?v=91b9b842';
-import renderLog from './views/log.js?v=91b9b842';
-import renderSetup from './views/setup.js?v=91b9b842';
+import renderRecipe from './views/recipe.js?v=f78b6251';
+import renderProtocol from './views/protocol.js?v=f78b6251';
+import renderLog from './views/log.js?v=f78b6251';
+import renderSetup from './views/setup.js?v=f78b6251';
 
 const TABS = [
   { id: 'recipe', label: 'Recipe', icon: 'menu_book', render: renderRecipe },

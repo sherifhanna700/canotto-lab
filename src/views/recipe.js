@@ -4,20 +4,20 @@
 // truth, no preview-vs-live split). Saved recipes stay untouched until Save in
 // the bottom bar, and switching away while dirty or mid-run asks first.
 
-import { h, card, numberField, selectField, sliderField, textField, pill, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=91b9b842';
-import { update, editCurrent, addRecipe, deleteRecipe, activateRecipe, isDirty, hasActiveRun, photosForBake, download, exportRecipesJSON, exportRecipeJSON } from '../lib/store.js?v=91b9b842';
-import { ingredientRows, YEAST_LABEL, effectiveYeastPct, convertYeast, computeRecipe } from '../model/dough.js?v=91b9b842';
-import { floursByCountry, blendStats, blendLabel, hydrationRangeForBlend, maturationCeilingForW } from '../model/flours.js?v=91b9b842';
-import { scheduleStages } from '../model/protocol.js?v=91b9b842';
-import { fermentUnits, maturationUnits, stageBreakdown, yeastForFU, doughTempFrom, doughTempVerdict, frictionFrom } from '../model/ferment.js?v=91b9b842';
-import { suggestPlan, reviewPlan, coldProofVerdict, fermentVerdict, referenceFor } from '../model/advisor.js?v=91b9b842';
-import { recipeFromBlend, deriveRecipe, recipeRating } from '../model/recipes.js?v=91b9b842';
-import { fmtGrams, fmtTemp, fmtTempDelta, fmtDuration, round } from '../model/units.js?v=91b9b842';
-import { recipeLink, copyText } from '../lib/share.js?v=91b9b842';
-import { openSharedButton } from './open-ui.js?v=91b9b842';
-import { findMixer, mixerLabel } from '../model/equipment.js?v=91b9b842';
-import { tempField, tempDeltaField, ratingBadge, stars } from './common.js?v=91b9b842';
-import { go, registerLivePatch } from '../app.js?v=91b9b842';
+import { h, card, numberField, selectField, sliderField, textField, pill, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=f78b6251';
+import { update, editCurrent, addRecipe, deleteRecipe, activateRecipe, isDirty, hasActiveRun, photosForBake, download, exportRecipesJSON, exportRecipeJSON } from '../lib/store.js?v=f78b6251';
+import { ingredientRows, YEAST_LABEL, effectiveYeastPct, convertYeast, computeRecipe } from '../model/dough.js?v=f78b6251';
+import { floursByCountry, blendStats, blendLabel, hydrationRangeForBlend, maturationCeilingForW } from '../model/flours.js?v=f78b6251';
+import { scheduleStages } from '../model/protocol.js?v=f78b6251';
+import { fermentUnits, maturationUnits, stageBreakdown, yeastForFU, doughTempFrom, doughTempVerdict, frictionFrom } from '../model/ferment.js?v=f78b6251';
+import { suggestPlan, reviewPlan, coldProofVerdict, fermentVerdict, referenceFor } from '../model/advisor.js?v=f78b6251';
+import { recipeFromBlend, deriveRecipe, recipeRating } from '../model/recipes.js?v=f78b6251';
+import { fmtGrams, fmtTemp, fmtTempDelta, fmtDuration, round } from '../model/units.js?v=f78b6251';
+import { recipeLink, copyText } from '../lib/share.js?v=f78b6251';
+import { openSharedButton } from './open-ui.js?v=f78b6251';
+import { findMixer, mixerLabel } from '../model/equipment.js?v=f78b6251';
+import { tempField, tempDeltaField, ratingBadge, stars } from './common.js?v=f78b6251';
+import { go, registerLivePatch } from '../app.js?v=f78b6251';
 
 const setRecipe = (patch) => editCurrent((c) => Object.assign(c.recipe, patch));
 const setSchedule = (patch) => editCurrent((c) => Object.assign(c.schedule, patch));
@@ -394,7 +394,7 @@ function duplicate(ctx, source) {
 function blank(s) {
   return {
     name: '',
-    flours: [{ id: 'caputo-cuoco', pct: 100, stage: 'blend' }],
+    flours: [{ id: 'caputo-nuvola-super', pct: 100, stage: 'blend' }],
     balls: s.current.recipe.balls,
     ballWeight: s.current.recipe.ballWeight,
     fridgeTempC: s.current.schedule.fridgeTempC,
@@ -675,8 +675,7 @@ function doughCard(ctx) {
     h(
       'div',
       { class: 'row row-2' },
-      numberField({ label: 'Salt', value: r.saltPct, min: 0, max: 5, step: 0.1, suffix: '%', onInput: (v) => setRecipe({ saltPct: v }) }),
-      numberField({ label: 'Olive oil', value: r.oilPct, min: 0, max: 5, step: 0.1, suffix: '%', onInput: (v) => setRecipe({ oilPct: v }) })
+      numberField({ label: 'Salt', value: r.saltPct, min: 0, max: 5, step: 0.1, suffix: '%', onInput: (v) => setRecipe({ saltPct: v }) })
     ),
 
     h('div', { class: 'live-stack', dataset: { live: 'dough-warnings' } }, ...c.warnings.map((w) => h('p', { class: 'note warn' }, w))),
@@ -693,7 +692,8 @@ function doughCard(ctx) {
       ),
       h(
         'div',
-        { class: 'row row-2', style: { marginTop: '10px' } },
+        { class: 'row row-3', style: { marginTop: '10px' } },
+        numberField({ label: 'Olive oil', value: r.oilPct, min: 0, max: 5, step: 0.1, suffix: '%', hint: '0 = oil containers as needed', onInput: (v) => setRecipe({ oilPct: v }) }),
         numberField({ label: 'For the freezer', value: r.frozenBalls, min: 0, max: r.balls, hint: '0 for an all-fresh batch', onInput: (v) => setRecipe({ frozenBalls: Math.min(v, r.balls) }) }),
         numberField({
           label: 'Freeze buffer',

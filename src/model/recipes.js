@@ -5,10 +5,10 @@
 // it scored. Pick a flour, take the suggested defaults, name it, and it
 // becomes yours to edit and to score.
 
-import { DEFAULT_RECIPE } from './dough.js?v=91b9b842';
-import { DEFAULT_SCHEDULE } from './protocol.js?v=91b9b842';
-import { blendStats, blendLabel } from './flours.js?v=91b9b842';
-import { suggestPlan } from './advisor.js?v=91b9b842';
+import { DEFAULT_RECIPE } from './dough.js?v=f78b6251';
+import { DEFAULT_SCHEDULE } from './protocol.js?v=f78b6251';
+import { blendStats, blendLabel } from './flours.js?v=f78b6251';
+import { suggestPlan } from './advisor.js?v=f78b6251';
 
 export const SCORE_KEYS = [
   { key: 'canotto', label: 'Canotto height', hint: '1 flat, 5 massive' },
@@ -85,8 +85,8 @@ export function deriveRecipe(base, patch = {}) {
 }
 
 /**
- * The house recipe: the Contemporary Canotto protocol exactly as written,
- * biga at 45% hydration, 70% total, 66 h cold proof, Caputo Cuoco.
+ * The house recipe: the Contemporary Canotto protocol,
+ * 100% biga at 45% hydration, 72% total hydration, 66 h cold proof, Caputo Nuvola Super.
  */
 export function houseRecipe() {
   return {
@@ -95,7 +95,7 @@ export function houseRecipe() {
     origin: 'house',
     derivedFrom: null,
     createdAt: new Date().toISOString(),
-    notes: 'The original protocol. Biga at 45%, 70% total hydration, 66 hour cold proof, flame-modulated bake.',
+    notes: 'The house protocol. Caputo Nuvola Super (W 320), 100% biga at 45%, 72% total hydration, 66 hour cold proof, flame-modulated bake.',
     recipe: { ...DEFAULT_RECIPE },
     schedule: { ...DEFAULT_SCHEDULE },
     plan: null,

@@ -7,9 +7,9 @@
 //      moment you want the first pizza to hit the deck, which is what makes
 //      "same recipe, different timing" an experiment you can actually run.
 
-import { fmtGrams, fmtTemp, fmtDuration } from './units.js?v=91b9b842';
-import { stageFlourLabel } from './dough.js?v=91b9b842';
-import { mixerPhrasing, mixerLabel } from './equipment.js?v=91b9b842';
+import { fmtGrams, fmtTemp, fmtDuration } from './units.js?v=f78b6251';
+import { stageFlourLabel } from './dough.js?v=f78b6251';
+import { mixerPhrasing, mixerLabel } from './equipment.js?v=f78b6251';
 
 /**
  * Room temperature defaults to 21.1 °C, which is exactly 70 °F.
@@ -256,7 +256,9 @@ export const STEPS = [
     title: () => "Apply the Capuano oil veil (un velo d'olio)",
     badge: ({ S }) => `${S.oilRestMin} min rest`,
     body: ({ c, S }) =>
-      `Turn the bulk onto the counter into a smooth dome. Drizzle ${b(fmtGrams(c.weigh.oil))} of extra virgin olive oil across the top and smooth it into a micro-thin, glossy film. Invert the tub over the dough and rest ${b(`${S.oilRestMin} minutes`)} undisturbed. ${b('Do not laminate.')}`,
+      c.weigh.oil > 0
+        ? `Turn the bulk onto the counter into a smooth dome. Drizzle ${b(fmtGrams(c.weigh.oil))} of extra virgin olive oil across the top and smooth it into a micro-thin, glossy film. Invert the tub over the dough and rest ${b(`${S.oilRestMin} minutes`)} undisturbed. ${b('Do not laminate.')}`
+        : `Turn the bulk onto the counter into a smooth dome. Lightly oil the top and tub as needed so nothing sticks. Invert the tub over the dough and rest ${b(`${S.oilRestMin} minutes`)} undisturbed. ${b('Do not laminate.')}`,
   },
   {
     /*

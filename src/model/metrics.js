@@ -3,14 +3,14 @@
 // Compare and Lab both work off this list, so adding a field here makes it
 // available as an axis, a grouping and a correlation candidate everywhere.
 
-import { computeRecipe, convertYeast, effectiveYeastPct } from './dough.js?v=91b9b842';
-import { scheduleStages } from './protocol.js?v=91b9b842';
-import { projectedStages, PHASE_BOUNDS, hasTimings } from './timeline.js?v=91b9b842';
-import { fermentUnits, maturationUnits } from './ferment.js?v=91b9b842';
-import { overallScore, SCORE_KEYS } from './recipes.js?v=91b9b842';
-import { maturationCeilingForW } from './flours.js?v=91b9b842';
-import { toDisplay } from './units.js?v=91b9b842';
-import { ovenLabel, mixerLabel } from './equipment.js?v=91b9b842';
+import { computeRecipe, convertYeast, effectiveYeastPct } from './dough.js?v=f78b6251';
+import { scheduleStages } from './protocol.js?v=f78b6251';
+import { projectedStages, PHASE_BOUNDS, hasTimings } from './timeline.js?v=f78b6251';
+import { fermentUnits, maturationUnits } from './ferment.js?v=f78b6251';
+import { overallScore, SCORE_KEYS } from './recipes.js?v=f78b6251';
+import { maturationCeilingForW } from './flours.js?v=f78b6251';
+import { toDisplay } from './units.js?v=f78b6251';
+import { ovenLabel, mixerLabel } from './equipment.js?v=f78b6251';
 
 /** One phase's length, found by name so inserting a phase cannot shift it. */
 const phaseHours = (d, name) => d.stages.find((x) => x.name === name)?.hours ?? 0;

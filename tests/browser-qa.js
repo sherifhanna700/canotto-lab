@@ -578,19 +578,19 @@
     await confirmOpenDialog(/Switch recipe/);
     await sleep();
     check('J16.0 the house protocol loads cleanly as shipped',
-      /W 310/.test($('.flour-meta')?.textContent || '') && Number(byKey('Cold proof')?.value) === 66,
+      /W 320/.test($('.flour-meta')?.textContent || '') && Number(byKey('Cold proof')?.value) === 66,
       `${$('.flour-meta')?.textContent}, ${byKey('Cold proof')?.value} h`);
     check('J16.0b the fermentation model is back to defaults',
       Math.abs(stored().settings.model.q10Enzyme - 1.65) < 0.001,
       `enzyme Q10 ${stored().settings.model.q10Enzyme}`);
     const at37 = matVerdict();
     const window37 = matSub();
-    check('J16.1 66 h at 37 F on Cuoco is in range', at37 === 'In range', `${window37} -> ${at37}`);
+    check('J16.1 66 h at 37 F on Nuvola Super is in range', at37 === 'In range', `${window37} -> ${at37}`);
 
-    await setNum('Cold ferment temperature', 43);
-    const at43 = matVerdict();
-    check('J16.2 the same 66 h at 43 F is called long',
-      /long|over/i.test(at43 || ''), `${matSub()} -> ${at43}`);
+    await setNum('Cold ferment temperature', 46);
+    const at46 = matVerdict();
+    check('J16.2 the same 66 h at 46 F is called long',
+      /long|over/i.test(at46 || ''), `${matSub()} -> ${at46}`);
 
     await setNum('Cold ferment temperature', 34);
     const hoursIn = (t) => (t || '').match(/\d+/g)?.map(Number) || [];
@@ -656,6 +656,7 @@
     check('J16.8 the cold proof matures far more than it ferments',
       rowMU > rowFU * 3, `${rowFU} FU against ${rowMU} MU`);
 
+    await setFlour(/Nuvola Super/);
     await setNum('Cold proof', 66);
     await setNum('Cold ferment temperature', 37);
 

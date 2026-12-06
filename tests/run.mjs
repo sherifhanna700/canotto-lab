@@ -17,7 +17,7 @@ if (typeof globalThis.localStorage === 'undefined') {
     clear: () => store.clear(),
   };
 }
-import { computeRecipe, allocateFlours, convertYeast, DEFAULT_RECIPE, effectiveYeastPct } from '../src/model/dough.js';
+import { computeRecipe, allocateFlours, convertYeast, DEFAULT_RECIPE, effectiveYeastPct, ingredientRows } from '../src/model/dough.js';
 import { blendStats, hydrationRangeForW, estimateW, maturationCeilingForW, bandForW, FLOURS } from '../src/model/flours.js';
 import { rateAt, maturationRateAt, fermentUnits, maturationUnits, yeastForFU, waterTempFor, DEFAULT_MODEL } from '../src/model/ferment.js';
 import { solveSchedule, scheduleStages, STEPS, activeSteps, DEFAULT_SCHEDULE, totalColdHours } from '../src/model/protocol.js';
@@ -28,7 +28,7 @@ import { bakeStages, ovenLabel, mixerLabel, mixerPhrasing, findMixer, OVENS, MIX
 import { diagnose } from '../src/model/diagnostics.js';
 import { laterSession } from '../src/lib/drive.js';
 import { openShared, kindOf, exportRecipeJSON,
-  deleteBake, deleteRecipe, addBake, addRecipe, editCurrent, discardCurrent, activateRecipe, hasActiveRun, repairValues,
+  deleteBake, deleteRecipe, addBake, addRecipe, editCurrent, discardCurrent, activateRecipe, hasActiveRun, repairValues, replaceState,
   update as storeUpdate, load as storeLoad, resetAll, applySync, addPhotoRecord, removePhotoRecord, removePhotoRecordsFor, snapshotBake, startNewSession, photosForBake } from '../src/lib/store.js';
 import { derive, findFactor } from '../src/model/metrics.js';
 import { mergeCollections, unknownFields } from '../src/lib/drive.js';
@@ -114,12 +114,19 @@ test('ingredient masses sum back to the total dough', () => {
   near(sum, c.totalDough, 0.01, 'ingredients should reconstruct the batch');
 });
 
-test('house recipe reproduces the original calculator', () => {
+test('house recipe computes exact weights for Nuvola Super at 72% hydration', () => {
   const c = computeRecipe(DEFAULT_RECIPE);
-  near(c.flour, 1266, 1, 'flour');
-  near(c.preferment.water, 570, 1, 'biga water');
-  near(c.finalMix.saltWash, 119, 1, 'salt wash water');
-  near(c.salt, 35.4, 0.2, 'salt');
+  assert.equal(c.recipe.flours[0].id, 'caputo-nuvola-super');
+  assert.equal(c.recipe.hydrationPct, 72);
+  assert.equal(c.recipe.oilPct, 0);
+  assert.equal(c.recipe.frozenBalls, 0);
+  assert.ok(!ingredientRows(c).some((r) => r.key === 'oil'), 'olive oil is omitted from weigh table at 0%');
+  near(c.flour, 1257.9, 1, 'flour');
+  near(c.preferment.water, 566.0, 1, 'biga water');
+  near(c.finalMix.saltWash, 127.4, 1, 'salt wash water');
+  near(c.salt, 35.2, 0.2, 'salt');
+  const veil = STEPS.find((s) => s.id === 'p3-3').body({ c, S: DEFAULT_SCHEDULE, u: 'F', E: DEFAULT_EQUIPMENT });
+  assert.ok(!/0 g/.test(veil), 'oil veil step does not instruct 0 g when oilPct is 0');
 });
 
 test('freeze buffer applies only when balls go to the freezer', () => {
@@ -837,7 +844,10 @@ test('the shipped protocol is the reference the app measures against', () => {
   assert.equal(h.schedule.coldProofHours, 66, 'the house cold proof');
   assert.equal(h.schedule.bigaColdHours, 17, 'the house biga cold hold');
   assert.equal(h.recipe.baseYeastPct, 0.1, 'the house inoculation');
-  assert.equal(h.recipe.hydrationPct, 70, 'the house hydration');
+  assert.equal(h.recipe.hydrationPct, 72, 'the house hydration');
+  assert.equal(h.recipe.oilPct, 0, 'olive oil used as needed, not a dough %');
+  assert.equal(h.recipe.flours[0].id, 'caputo-nuvola-super', 'the house flour');
+  assert.equal(h.recipe.frozenBalls, 0, 'all-fresh default');
   assert.equal(h.schedule.fridgeTempC, SCHED.fridgeTempC);
 });
 
@@ -2207,6 +2217,42 @@ test('all-frozen batch skips the fresh cold proof step', () => {
   const allFrozen = computeRecipe({ balls: 4, frozenBalls: 4 });
   const steps = activeSteps({ c: allFrozen, S: DEFAULT_SCHEDULE });
   assert.ok(!steps.some((s) => s.id === 'p4-1'), 'p4-1 drops out when freshBalls is 0');
+});
+
+test('an untouched previous Cuoco house protocol upgrades cleanly to Nuvola Super while customized ones are rescued', () => {
+  globalThis.localStorage.clear();
+  const oldCuoco = {
+    id: 'house-canotto',
+    name: 'Contemporary Canotto (house)',
+    origin: 'house',
+    createdAt: '2026-09-01T00:00:00.000Z',
+    recipe: { ...DEFAULT_RECIPE, hydrationPct: 70, frozenBalls: 4, flours: [{ id: 'caputo-cuoco', pct: 100, stage: 'blend' }] },
+    schedule: { ...DEFAULT_SCHEDULE },
+  };
+  const upgraded = replaceState({
+    version: 1,
+    recipes: [oldCuoco],
+    bakes: [],
+    current: { recipeId: 'house-canotto', title: oldCuoco.name, recipe: oldCuoco.recipe, schedule: oldCuoco.schedule },
+  });
+  assert.equal(upgraded.recipes.length, 1, 'no stray copy created for untouched previous default');
+  assert.equal(upgraded.recipes[0].recipe.flours[0].id, 'caputo-nuvola-super');
+  assert.equal(upgraded.current.recipe.flours[0].id, 'caputo-nuvola-super');
+  assert.equal(upgraded.current.recipe.hydrationPct, 72);
+  assert.equal(upgraded.current.recipe.frozenBalls, 0);
+
+  // A genuinely customized house recipe is still rescued.
+  const customHouse = { ...oldCuoco, name: 'My Custom House', recipe: { ...oldCuoco.recipe, hydrationPct: 75 } };
+  const rescued = replaceState({
+    version: 1,
+    recipes: [customHouse],
+    bakes: [],
+    current: { recipeId: 'house-canotto' },
+  });
+  assert.equal(rescued.recipes.length, 2, 'customized house recipe is rescued alongside reference');
+  assert.ok(rescued.recipes.some((r) => r.name === 'My Custom House' && r.origin === 'user'));
+  assert.ok(rescued.recipes.some((r) => r.origin === 'house' && r.recipe.flours[0].id === 'caputo-nuvola-super'));
+  globalThis.localStorage.clear();
 });
 
 await queue;

@@ -2,8 +2,8 @@
 // bake log snapshots) reads the object this returns, so the numbers in the
 // checklist and the numbers in the calculator can never drift apart.
 
-import { blendStats, blendLabel, flourName, maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=91b9b842';
-import { reconcile, splitDoses } from './units.js?v=91b9b842';
+import { blendStats, blendLabel, flourName, maturationCeilingForW, hydrationRangeForBlend } from './flours.js?v=f78b6251';
+import { reconcile, splitDoses } from './units.js?v=f78b6251';
 
 /** Relative potency, referenced to instant dry yeast. */
 export const YEAST_FACTOR = { idy: 1, ady: 1.25, fresh: 3 };
@@ -21,9 +21,9 @@ export const DEFAULT_RECIPE = {
   frozenBalls: 0,
   ballWeight: 275,
   wastePct: 0,
-  hydrationPct: 70,
+  hydrationPct: 72,
   saltPct: 2.8,
-  oilPct: 0.9,
+  oilPct: 0,
   sugarPct: 0,
   maltPct: 0,
   yeastType: 'idy',
@@ -41,7 +41,7 @@ export const DEFAULT_RECIPE = {
   // `stage` steers where a flour lands: 'blend' splits it proportionally
   // between preferment and final mix, 'biga' sends it to the preferment
   // first, 'final' holds it back for the refresh.
-  flours: [{ id: 'caputo-cuoco', pct: 100, stage: 'blend' }],
+  flours: [{ id: 'caputo-nuvola-super', pct: 100, stage: 'blend' }],
 };
 
 /** Inoculation actually used, including the freeze buffer when it applies. */

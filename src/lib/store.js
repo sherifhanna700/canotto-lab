@@ -4,11 +4,11 @@
 // app touches storage directly, so swapping in a cloud backend later means
 // reimplementing `load` and `save`, not rewriting the views.
 
-import { DEFAULT_RECIPE } from '../model/dough.js?v=91b9b842';
-import { DEFAULT_SCHEDULE, orderStamps } from '../model/protocol.js?v=91b9b842';
-import { DEFAULT_MODEL } from '../model/ferment.js?v=91b9b842';
-import { starterRecipes, houseRecipe } from '../model/recipes.js?v=91b9b842';
-import { DEFAULT_EQUIPMENT } from '../model/equipment.js?v=91b9b842';
+import { DEFAULT_RECIPE } from '../model/dough.js?v=f78b6251';
+import { DEFAULT_SCHEDULE, orderStamps } from '../model/protocol.js?v=f78b6251';
+import { DEFAULT_MODEL } from '../model/ferment.js?v=f78b6251';
+import { starterRecipes, houseRecipe } from '../model/recipes.js?v=f78b6251';
+import { DEFAULT_EQUIPMENT } from '../model/equipment.js?v=f78b6251';
 
 const KEY = 'canotto-lab/v1';
 const LEGACY = { steps: 'canotto_master_steps', frozen: 'canotto_frozen_count', metrics: 'canotto_step_metrics' };
@@ -148,7 +148,7 @@ export function load() {
   // rather than silently switching them to the restored reference.
   if (rescuedId) {
     const mine = cache.recipes.find((r) => r.id === rescuedId);
-    if (mine) loadRecipeInto(cache, mine);
+    if (mine) loadRecipeInto(cache, mine, { resetRun: false });
     rescuedId = null;
     save();
   }
@@ -163,23 +163,35 @@ export function load() {
 
 /** Deep-merge saved data over the defaults so new fields appear on old saves. */
 function mergeState(base, saved) {
+  upgradedHouse = false;
+  const recipes = reconcileRecipes(saved, base);
+  const current = {
+    ...base.current,
+    ...saved.current,
+    id: saved.current?.id || base.current.id,
+    recipe: { ...base.current.recipe, ...(saved.current?.recipe || {}) },
+    schedule: { ...base.current.schedule, ...(saved.current?.schedule || {}) },
+    equipment: { ...DEFAULT_EQUIPMENT, ...(saved.current?.equipment || {}) },
+    actuals: { ...EMPTY_ACTUALS, ...(saved.current?.actuals || {}) },
+    scores: { ...EMPTY_SCORES, ...(saved.current?.scores || {}) },
+    done: Array.isArray(saved.current?.done) ? saved.current.done : [],
+    doneAt: sanitiseDoneAt(saved.current?.doneAt),
+  };
+  if (upgradedHouse) {
+    const fresh = recipes.find((r) => r.origin === 'house');
+    if (fresh && current.recipeId === fresh.id && isPreviousShippedHouse({ name: current.title, recipe: current.recipe, schedule: current.schedule })) {
+      current.title = fresh.name;
+      current.recipe = JSON.parse(JSON.stringify(fresh.recipe));
+      current.schedule = JSON.parse(JSON.stringify(fresh.schedule));
+    }
+    upgradedHouse = false;
+  }
   return {
     ...base,
     ...saved,
     settings: { ...base.settings, ...saved.settings, model: { ...base.settings.model, ...(saved.settings?.model || {}) } },
-    current: {
-      ...base.current,
-      ...saved.current,
-      id: saved.current?.id || base.current.id,
-      recipe: { ...base.current.recipe, ...(saved.current?.recipe || {}) },
-      schedule: { ...base.current.schedule, ...(saved.current?.schedule || {}) },
-      equipment: { ...DEFAULT_EQUIPMENT, ...(saved.current?.equipment || {}) },
-      actuals: { ...EMPTY_ACTUALS, ...(saved.current?.actuals || {}) },
-      scores: { ...EMPTY_SCORES, ...(saved.current?.scores || {}) },
-      done: Array.isArray(saved.current?.done) ? saved.current.done : [],
-      doneAt: sanitiseDoneAt(saved.current?.doneAt),
-    },
-    recipes: reconcileRecipes(saved, base),
+    current,
+    recipes,
     bakes: Array.isArray(saved.bakes) ? saved.bakes : [],
     photos: Array.isArray(saved.photos) ? saved.photos : [],
     photosRemoved: Array.isArray(saved.photosRemoved) ? saved.photosRemoved : [],
@@ -298,6 +310,27 @@ function reconcileRecipes(saved, base) {
  * Their work is kept, as a recipe of their own, and the reference is put back.
  */
 let rescuedId = null;
+let upgradedHouse = false;
+
+/** True when a stored house entry is an untouched previous shipped default. */
+function isPreviousShippedHouse(entry) {
+  if (!entry || entry.name !== 'Contemporary Canotto (house)') return false;
+  const r = entry.recipe || {};
+  const s = entry.schedule || {};
+  const flours = r.flours || [];
+  const isOldCuoco = flours.length === 1 && flours[0].id === 'caputo-cuoco' && Number(r.hydrationPct) === 70;
+  const isOldNuvola = flours.length === 1 && flours[0].id === 'caputo-nuvola-super' && Number(r.hydrationPct) === 72;
+  return (
+    (isOldCuoco || isOldNuvola) &&
+    Number(r.baseYeastPct) === 0.1 &&
+    Number(r.saltPct) === 2.8 &&
+    (Number(r.oilPct) === 0.9 || Number(r.oilPct) === 0) &&
+    (Number(r.frozenBalls) === 0 || Number(r.frozenBalls) === 4) &&
+    Number(s.coldProofHours) === 66 &&
+    Number(s.bigaColdHours) === 17 &&
+    Math.abs(Number(s.fridgeTempC) - DEFAULT_SCHEDULE.fridgeTempC) < 0.05
+  );
+}
 
 function splitEditedHouse(recipes, pristine) {
   const i = recipes.findIndex((r) => r.origin === 'house');
@@ -308,6 +341,15 @@ function splitEditedHouse(recipes, pristine) {
     JSON.stringify(theirs.recipe) === JSON.stringify(pristine.recipe) &&
     JSON.stringify(theirs.schedule) === JSON.stringify(pristine.schedule);
   if (same) return recipes;
+
+  // An untouched previous shipped default upgrades cleanly in place instead of
+  // cluttering the library with an unwanted "(my version)" fork.
+  if (isPreviousShippedHouse(theirs)) {
+    upgradedHouse = true;
+    const out = [...recipes];
+    out[i] = pristine;
+    return out;
+  }
 
   const rescued = {
     ...theirs,

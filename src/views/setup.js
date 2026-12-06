@@ -1,19 +1,19 @@
 // Setup: the things that describe your kitchen rather than a particular dough.
 // Equipment, the temperatures you actually have, units, saving and sync.
 
-import { h, card, selectField, textField, numberField, chip, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=91b9b842';
-import { editCurrent, update, exportJSON, exportStateJSON, importJSON, download, resetAll, load, applySync } from '../lib/store.js?v=91b9b842';
-import { OVENS, MIXERS, findOven, findMixer, ovenLabel, mixerLabel, DEFAULT_EQUIPMENT } from '../model/equipment.js?v=91b9b842';
-import { DEFAULT_MODEL, rateAt, maturationRateAt } from '../model/ferment.js?v=91b9b842';
-import { SOURCES, FLOURS } from '../model/flours.js?v=91b9b842';
-import { fmtTemp, fmtTempDelta, toDisplay, round } from '../model/units.js?v=91b9b842';
-import { canSaveToFile, saveToFile, openFromFile, currentFileName } from '../lib/share.js?v=91b9b842';
-import { pickFile, openSharedFile } from './open-ui.js?v=91b9b842';
-import { lineChart } from '../lib/charts.js?v=91b9b842';
-import * as drive from '../lib/drive.js?v=91b9b842';
-import * as photos from '../lib/photos.js?v=91b9b842';
-import { tempField, tempDeltaField } from './common.js?v=91b9b842';
-import { THEMES, readTheme, setTheme } from '../lib/theme.js?v=91b9b842';
+import { h, card, selectField, textField, numberField, chip, stat, toast, icon, confirmDialog } from '../lib/ui.js?v=f78b6251';
+import { editCurrent, update, exportJSON, exportStateJSON, importJSON, download, resetAll, load, applySync } from '../lib/store.js?v=f78b6251';
+import { OVENS, MIXERS, findOven, findMixer, ovenLabel, mixerLabel, DEFAULT_EQUIPMENT } from '../model/equipment.js?v=f78b6251';
+import { DEFAULT_MODEL, rateAt, maturationRateAt } from '../model/ferment.js?v=f78b6251';
+import { SOURCES, FLOURS } from '../model/flours.js?v=f78b6251';
+import { fmtTemp, fmtTempDelta, toDisplay, round } from '../model/units.js?v=f78b6251';
+import { canSaveToFile, saveToFile, openFromFile, currentFileName } from '../lib/share.js?v=f78b6251';
+import { pickFile, openSharedFile } from './open-ui.js?v=f78b6251';
+import { lineChart } from '../lib/charts.js?v=f78b6251';
+import * as drive from '../lib/drive.js?v=f78b6251';
+import * as photos from '../lib/photos.js?v=f78b6251';
+import { tempField, tempDeltaField } from './common.js?v=f78b6251';
+import { THEMES, readTheme, setTheme } from '../lib/theme.js?v=f78b6251';
 
 let driveAccount = null;
 let syncing = false;
